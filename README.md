@@ -22,14 +22,14 @@ Cuentas locales: `emisor@cucu.local` y `duena@cucu.local`, clave `cucu-local-123
 ## Pruebas
 
 ```sh
-pnpm test:unit        # división de texto y caracteres del LCD
+pnpm test:unit        # texto del LCD, repeticiones y horario nocturno
 pnpm test:db          # permisos y RLS dentro de Postgres
 pnpm test:api         # privacidad por HTTP con sesiones reales
-pnpm test:functions   # pull y ack; antes, en otra terminal: supabase functions serve
+pnpm test:functions   # pull, ack y alarm; antes, en otra terminal: supabase functions serve
 pnpm typecheck && pnpm lint && pnpm build
 ```
 
-`shared/lcd-cases.json` contiene los casos que deben cumplir por igual la web y el firmware.
+`shared/` contiene los casos que deben cumplir por igual la web y el firmware.
 
 ## Proyecto real de Supabase
 
@@ -41,6 +41,16 @@ pnpm typecheck && pnpm lint && pnpm build
 6. Completa `supabase/setup.example.sql` en el SQL Editor y ejecútalo.
 7. Publica las funciones del reloj: `supabase functions deploy pull ack alarm`.
 8. Copia `firmware/src/secrets.example.h` como `firmware/src/secrets.h` y complétalo con el host y el token.
+
+## Publicar la web en Vercel
+
+1. En <https://vercel.com/new>, importa el repositorio de GitHub. No cambies la carpeta ni los comandos.
+2. En Environment Variables agrega `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`,
+   las mismas de `.env.example`. No agregues la service role key ni el token del reloj.
+3. Presiona Deploy. Desde ahí, cada push a `main` publica la nueva versión.
+
+La región (`vercel.json`) es Montreal, la misma del proyecto de Supabase. Si creas el tuyo en otra, cámbiala.
+El reloj no depende de Vercel: habla directo con Supabase.
 
 ## Cómo se comporta
 
@@ -60,17 +70,40 @@ pio run -e cucu -t upload           # cargar en la placa
 pio device monitor                  # ver el registro
 ```
 
-| Conexión | GPIO |
-|---|---|
-| LCD SDA / SCL | 21 / 22 |
-| Buzzer pasivo | 25 |
-| Encoder A / B / pulsador (reservados) | 32 / 33 / 27 |
+### Conexiones
+
+| Pieza | Pin | ESP32 |
+|---|---|---|
+| LCD 20x4 con módulo I2C | VCC | 5V (VIN) |
+| | GND | GND |
+| | SDA | GPIO 21 |
+| | SCL | GPIO 22 |
+| Buzzer pasivo | + | GPIO 25 |
+| | − | GND |
+| Encoder (reservado, sin uso) | A / B / pulsador | GPIO 32 / 33 / 27 |
 
 El LCD se alimenta con 5 V. Su dirección (0x27 o 0x3F) se detecta sola.
+
+### Instalación en su casa
+
+1. Enchufa el reloj a un cargador USB de 5 V.
+2. Con el teléfono, conéctate a la red `Cucu-Setup`. Si no se abre sola la página, entra a <http://192.168.4.1>.
+3. Elige la red WiFi (solo 2,4 GHz) y escribe la contraseña.
+4. En menos de un minuto debe mostrar la hora. En la web, Inicio debe decir que el reloj está conectado.
+
+Para cambiar de red más adelante, mantén presionado BOOT 5 segundos y repite los pasos.
+
+### Cortes de WiFi y de luz
 
 **WiFi:** sin una red guardada, el reloj crea la red `Cucu-Setup`. Si la red guardada no aparece en 3 minutos
 (15 si ya estaba conectado), abre ese portal por 3 minutos y luego vuelve a intentar con la red guardada.
 
 **Botón BOOT:** una pulsación corta muestra el estado y los caracteres especiales. Mantenerlo 5 segundos borra el WiFi.
+
+**Sin internet:** sigue mostrando la hora y sonando las alarmas ya recibidas. El clima desaparece cuando queda viejo.
+Los mensajes esperan en Supabase y llegan al volver la conexión.
+
+**Corte de luz:** conserva WiFi, mensajes, alarmas y configuración. Al volver con internet, recupera la hora y suena una
+alarma perdida solo si pasaron menos de 5 minutos.
 
 Una `x` arriba a la derecha indica que no hay WiFi.

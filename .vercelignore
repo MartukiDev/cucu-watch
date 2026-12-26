@@ -1,0 +1,7 @@
+# La CLI de Vercel no usa .gitignore: esto evita subir secretos desde la carpeta local.
+.env*
+secrets.h
+/firmware
+/supabase
+/tests
+/cucuprompt.md
