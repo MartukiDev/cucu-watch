@@ -35,3 +35,29 @@ pnpm typecheck && pnpm lint && pnpm build
 4. En Authentication > Users, crea las dos cuentas con el correo confirmado.
 5. Genera el token del dispositivo con `node scripts/hash_token.mjs` y guarda el token en un lugar seguro.
 6. Completa `supabase/setup.example.sql` en el SQL Editor y ejecútalo.
+
+## Firmware
+
+Requiere [PlatformIO](https://platformio.org). Los comandos se ejecutan dentro de `firmware/`.
+
+```sh
+pio test -e native                  # lógica pura, sin placa
+pio run -e cucu                     # compilar
+pio run -e cucu -t upload           # cargar en la placa
+pio device monitor                  # ver el registro
+```
+
+| Conexión | GPIO |
+|---|---|
+| LCD SDA / SCL | 21 / 22 |
+| Buzzer pasivo | 25 |
+| Encoder A / B / pulsador (reservados) | 32 / 33 / 27 |
+
+El LCD se alimenta con 5 V. Su dirección (0x27 o 0x3F) se detecta sola.
+
+**WiFi:** sin una red guardada, el reloj crea la red `Cucu-Setup`. Si la red guardada no aparece en 3 minutos
+(15 si ya estaba conectado), abre ese portal por 3 minutos y luego vuelve a intentar con la red guardada.
+
+**Botón BOOT:** una pulsación corta muestra el estado y los caracteres especiales. Mantenerlo 5 segundos borra el WiFi.
+
+Una `x` arriba a la derecha indica que no hay WiFi.
