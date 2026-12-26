@@ -74,3 +74,12 @@ export function messageRows(pages: string[][], page: number): string[] {
   const body = pages[page] ?? [];
   return [header, ...Array.from({ length: TEXT_ROWS }, (_, i) => body[i] ?? "")].map((row) => row.padEnd(LCD_COLS));
 }
+
+/** Igual que alarmScreen en el firmware: sin texto que mostrar, solo la hora. */
+export function reminderRows(pages: string[][], page: number, time: string): string[] {
+  const center = (text: string) => " ".repeat(Math.floor((LCD_COLS - text.length) / 2)) + text;
+  const rows = pages.length
+    ? ["Recordatorio".padEnd(LCD_COLS - time.length) + time, ...pages[page]]
+    : ["", center("¡Alarma!"), center(time)];
+  return Array.from({ length: TEXT_ROWS + 1 }, (_, i) => (rows[i] ?? "").padEnd(LCD_COLS));
+}

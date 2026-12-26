@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { startTransition, useActionState, useState } from "react";
+import { LcdPreview } from "@/components/lcd-preview";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -43,6 +44,7 @@ export function ReminderForm({ kind, reminder, today, canShare }: Props) {
     >
       {kind === "recordatorio" && (
         <div className="grid gap-2">
+          <div className="mb-3"><LcdPreview text={text} reminderTime={time || "--:--"} /></div>
           <Label htmlFor="text">Qué recordar</Label>
           <Input id="text" name="text" required value={text} onChange={(e) => setText(e.target.value)}
             maxLength={REMINDER_MAX} autoComplete="off" className="h-12 text-base md:text-base" />
