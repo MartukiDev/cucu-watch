@@ -10,11 +10,14 @@ enviados desde una web. Es un regalo: un solo reloj y dos cuentas, `emisor` (qui
 
 ## Estado (26 de diciembre de 2026)
 
+**Web publicada:** <https://cucu.martojs.cl>, en Vercel, con un subdominio del portafolio del usuario.
+
 Las 6 fases están programadas y en `main`. La placa y el Supabase real tienen la última versión.
 Las fases 1 a 5 fueron probadas por el usuario en la placa.
 
 Pendiente, sin confirmar por el usuario:
-- Publicar en Vercel (importando el repo) y revisar login, favicon e imagen OG en la dirección pública.
+- Iniciar sesión con las dos cuentas en la web publicada y mandar un mensaje. Ya se comprobó que carga con HTTPS,
+  que sin sesión lleva al login y que el favicon y la imagen OG se ven.
 - Desenchufar la placa, apagar el router y configurar el WiFi desde un teléfono. Solo se probaron 6 reinicios
   bruscos por USB, y salieron bien.
 - Antes de regalarlo: borrar alarmas y recordatorios de prueba, y dejar la ciudad y el horario nocturno de ella.
@@ -71,7 +74,7 @@ cd firmware && pio run -e cucu -t upload
 1. `supabase db push --dry-run` y luego `supabase db push`. Nunca con el seed: es solo local.
 2. `supabase functions deploy pull ack alarm --use-api`.
 3. Firmware, si cambió, después del servidor.
-4. Web: push a `main`, cuando Vercel esté conectado.
+4. Web: push a `main`; Vercel publica en <https://cucu.martojs.cl>. Comprueba ahí que el cambio llegó.
 
 Con Vercel, la CLI no respeta `.gitignore`; por eso existe `.vercelignore`. Sus rutas llevan `/` inicial para no excluir
 `lib/supabase`.
