@@ -15,6 +15,11 @@ declare n bigint; begin execute q; get diagnostics n = row_count; return n; end 
 \set duena '22222222-2222-2222-2222-222222222222'
 \set intruso '33333333-3333-3333-3333-333333333333'
 
+-- Parte sin datos previos; el rollback final los restaura.
+delete from public.alarm_events;
+delete from public.reminders;
+delete from public.messages;
+
 insert into public.reminders (id, device_id, created_by, text, local_date, local_time, shared) values
   ('a0000000-0000-0000-0000-000000000001', 'cucu-001', :'duena', 'privado', '2099-01-01', '09:00', false),
   ('a0000000-0000-0000-0000-000000000002', 'cucu-001', :'duena', 'compartido', '2099-01-01', '10:00', true),

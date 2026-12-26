@@ -8,24 +8,14 @@
 #include <esp_sntp.h>
 
 #include <atomic>
-#include <cmath>
 
-#include "https.h"
+#include "screens.h"
 #include "wifi_policy.h"
 
 namespace net {
 namespace {
 
 using cucu::WifiPolicy;
-
-constexpr uint32_t WEATHER_EVERY_MS = 20UL * 60 * 1000;
-constexpr uint32_t WEATHER_RETRY_MIN_MS = 60UL * 1000;
-constexpr uint32_t WEATHER_RETRY_MAX_MS = 15UL * 60 * 1000;
-
-// Valores iniciales; en la fase 5 vendrán de la web.
-constexpr const char* CITY = "Putaendo";
-constexpr double LATITUDE = -32.62642;
-constexpr double LONGITUDE = -70.7184;
 
 SemaphoreHandle_t mutex;
 Status shared;
@@ -141,61 +131,12 @@ void closePortal() {
   WiFi.mode(WIFI_STA);
 }
 
-// ---------- Hora y clima ----------
+// ---------- Hora ----------
 
 void startSntp() {
   sntpStarted = true;
   sntp_set_time_sync_notification_cb([](timeval*) { timeSynced = true; });
   configTzTime(cucu::TIMEZONE, "pool.ntp.org", "time.google.com", "time.cloudflare.com");
-}
-
-bool fetchWeather() {
-  char path[260];
-  snprintf(path, sizeof(path),
-           "/v1/forecast?latitude=%.5f&longitude=%.5f&current=temperature_2m,weather_code"
-           "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max"
-           "&timezone=auto&forecast_days=1",
-           LATITUDE, LONGITUDE);
-  JsonDocument doc;
-  if (!https::getJson("api.open-meteo.com", path, doc)) return false;
-  const JsonVariantConst now = doc["current"]["temperature_2m"];
-  const JsonVariantConst code = doc["current"]["weather_code"];
-  const JsonVariantConst min = doc["daily"]["temperature_2m_min"][0];
-  const JsonVariantConst max = doc["daily"]["temperature_2m_max"][0];
-  const JsonVariantConst rain = doc["daily"]["precipitation_probability_max"][0];
-  if (!now.is<float>() || !code.is<int>() || !min.is<float>() || !max.is<float>() || !rain.is<float>()) {
-    Serial.println("Clima: respuesta incompleta");
-    return false;
-  }
-  cucu::Weather weather;
-  strlcpy(weather.city, CITY, sizeof(weather.city));
-  weather.now = lroundf(now.as<float>());
-  weather.code = code.as<int>();
-  weather.min = lroundf(min.as<float>());
-  weather.max = lroundf(max.as<float>());
-  weather.rain = lroundf(rain.as<float>());
-  weather.fetchedAt = millis();
-  weather.valid = true;
-  withStatus([&](Status& s) { s.weather = weather; });
-  Serial.printf("Clima: %d grados, codigo %d\n", weather.now, weather.code);
-  return true;
-}
-
-void updateWeather() {
-  static bool started = false;
-  static uint32_t last = 0;
-  static uint32_t wait = 0;
-  static uint32_t retry = WEATHER_RETRY_MIN_MS;
-  if (started && millis() - last < wait) return;
-  started = true;
-  if (fetchWeather()) {
-    wait = WEATHER_EVERY_MS;
-    retry = WEATHER_RETRY_MIN_MS;
-  } else {
-    wait = retry;
-    retry = min(retry * 2, WEATHER_RETRY_MAX_MS);
-  }
-  last = millis();
 }
 
 // ---------- Tarea ----------
@@ -262,10 +203,7 @@ void run(void*) {
       strlcpy(s.ip, connected ? WiFi.localIP().toString().c_str() : "", sizeof(s.ip));
     });
 
-    if (connected) {
-      if (!sntpStarted) startSntp();
-      if (timeSynced) updateWeather();  // el certificado necesita la hora
-    }
+    if (connected && !sntpStarted) startSntp();
     vTaskDelay(pdMS_TO_TICKS(policy.portalOpen() ? 5 : 100));
   }
 }

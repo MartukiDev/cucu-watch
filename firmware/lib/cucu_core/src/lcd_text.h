@@ -29,6 +29,7 @@ struct Frame {
   char cells[LCD_ROWS][LCD_COLS];
   Frame();
   void put(int row, int col, const std::string& utf8);
+  void putEncoded(int row, int col, const std::string& text);  // ya pasado por toLcd
   void center(int row, const std::string& utf8);
   void right(int row, const std::string& utf8);
   std::string row(int r) const { return std::string(cells[r], LCD_COLS); }

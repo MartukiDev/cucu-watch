@@ -1,43 +1,40 @@
+import { AutoRefresh } from "@/components/auto-refresh";
 import { Button } from "@/components/ui/button";
+import { formatDateTime } from "@/lib/dates";
 import { getProfile } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
 import { logout } from "../login/actions";
 
-const lastSeenFormat = new Intl.DateTimeFormat("es-CL", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "America/Santiago",
-});
+// El reloj se reporta cada 50 segundos.
+const ONLINE_MS = 2 * 60 * 1000;
+
+async function getDevice() {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("devices").select("last_seen").limit(1).maybeSingle();
+  if (error) throw new Error("No se pudo consultar el reloj", { cause: error });
+  const lastSeen: string | null = data?.last_seen ?? null;
+  return { lastSeen, online: lastSeen !== null && Date.now() - Date.parse(lastSeen) < ONLINE_MS };
+}
 
 export default async function HomePage() {
-  const profile = await getProfile();
-  const supabase = await createClient();
-  const { data: device } = profile
-    ? await supabase.from("devices").select("name, last_seen").limit(1).maybeSingle()
-    : { data: null };
-
+  const [profile, device] = await Promise.all([getProfile(), getDevice()]);
   return (
-    <main className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-8 px-5 py-8">
+    <>
+      <AutoRefresh seconds={30} />
       <header className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold">
-          {profile ? `Hola, ${profile.name}` : "Cuenta sin acceso"}
-        </h1>
+        <h1 className="text-2xl font-semibold">Hola, {profile?.name}</h1>
         <form action={logout}>
           <Button type="submit" variant="ghost" className="h-11 px-4">Salir</Button>
         </form>
       </header>
-      {profile ? (
-        <section className="rounded-xl bg-muted p-5">
-          <h2 className="font-medium">Reloj</h2>
+      <section className="rounded-xl bg-muted p-5">
+        <h2 className="text-lg font-medium">{device.online ? "El reloj está conectado" : "El reloj no está conectado"}</h2>
+        {!device.online && (
           <p className="mt-1 text-muted-foreground">
-            {device?.last_seen
-              ? `Última conexión: ${lastSeenFormat.format(new Date(device.last_seen))}`
-              : "Todavía no se ha conectado."}
+            {device.lastSeen ? `Última conexión: ${formatDateTime(device.lastSeen)}` : "Todavía no se ha conectado."}
           </p>
-        </section>
-      ) : (
-        <p>Esta cuenta existe, pero no tiene un perfil en Cucú.</p>
-      )}
-    </main>
+        )}
+      </section>
+    </>
   );
 }

@@ -1,7 +1,6 @@
 #pragma once
-#include "screens.h"
 
-// Todo lo que usa la red corre en su propia tarea (núcleo 0).
+// WiFi, portal de configuración y hora. Corre en su propia tarea (núcleo 0).
 namespace net {
 
 constexpr const char* PORTAL_SSID = "Cucu-Setup";
@@ -13,7 +12,6 @@ struct Status {
   bool portalOpen = false;
   bool timeSynced = false;
   char ip[16] = "";
-  cucu::Weather weather;
 };
 
 void begin();

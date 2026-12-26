@@ -1,9 +1,13 @@
 #include <unity.h>
 
+#include <ArduinoJson.h>
+
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 
 #include "lcd_text.h"
+#include "pages.h"
 #include "rotation.h"
 #include "screens.h"
 #include "wifi_policy.h"
@@ -103,14 +107,70 @@ void test_weather() {
 
 void test_rotation() {
   Rotation r;
-  TEST_ASSERT_TRUE(r.update(5000, true) == Screen::Clock);
-  TEST_ASSERT_TRUE(r.update(16999, true) == Screen::Clock);
-  TEST_ASSERT_TRUE(r.update(17000, true) == Screen::Weather);
-  TEST_ASSERT_TRUE(r.update(22999, true) == Screen::Weather);
-  TEST_ASSERT_TRUE(r.update(23000, true) == Screen::Clock);
-  TEST_ASSERT_TRUE(r.update(99000, false) == Screen::Clock);
-  TEST_ASSERT_TRUE(r.update(99001, true) == Screen::Weather);
-  TEST_ASSERT_TRUE(r.update(99002, false) == Screen::Clock);  // el dato venció
+  TEST_ASSERT_TRUE(r.update(5000, true, 0) == Screen::Clock);
+  TEST_ASSERT_TRUE(r.update(16999, true, 0) == Screen::Clock);
+  TEST_ASSERT_TRUE(r.update(17000, true, 0) == Screen::Weather);
+  TEST_ASSERT_TRUE(r.update(23000, true, 0) == Screen::Clock);
+  TEST_ASSERT_TRUE(r.update(99000, false, 0) == Screen::Clock);
+  TEST_ASSERT_TRUE(r.update(99001, true, 0) == Screen::Weather);
+  TEST_ASSERT_TRUE(r.update(99002, false, 0) == Screen::Clock);  // el dato venció
+  r.restart(0);
+  TEST_ASSERT_TRUE(r.update(12000, true, 8000) == Screen::Weather);
+  TEST_ASSERT_TRUE(r.update(18000, true, 8000) == Screen::Message);
+  TEST_ASSERT_TRUE(r.update(25999, true, 8000) == Screen::Message);
+  TEST_ASSERT_TRUE(r.update(26000, true, 8000) == Screen::Clock);
+  TEST_ASSERT_TRUE(r.update(38000, false, 8000) == Screen::Message);  // sin clima
+}
+
+// Pasa los códigos del LCD de vuelta a UTF-8 para comparar con los casos.
+static std::string visible(const std::string& encoded) {
+  static const char* const glyphs[] = {"á", "é", "í", "ó", "ú", "¿", "¡", "♥"};
+  std::string out;
+  for (char c : encoded) {
+    const uint8_t code = c;
+    if (code == 0xEE) out += "ñ";
+    else if (code == 0xF5) out += "ü";
+    else if (code == 0xDF) out += "°";
+    else if (code < 0x10) out += glyphs[code % 8];
+    else out += c;
+  }
+  return out;
+}
+
+void test_shared_cases() {
+  std::ifstream file("../shared/lcd-cases.json");
+  JsonDocument doc;
+  TEST_ASSERT_FALSE(deserializeJson(doc, file));
+  TEST_ASSERT_GREATER_THAN(10, doc["pages"].size());
+  for (JsonObject c : doc["pages"].as<JsonArray>()) {
+    std::string actual, expected;
+    for (const auto& page : paginate(toLcd(c["text"].as<std::string>()))) {
+      for (const auto& line : page) {
+        TEST_ASSERT_LESS_OR_EQUAL(LCD_COLS, line.size());
+        actual += visible(line) + "|";
+      }
+      actual += "#";
+    }
+    for (JsonArray page : c["pages"].as<JsonArray>()) {
+      for (const char* line : page) expected += std::string(line) + "|";
+      expected += "#";
+    }
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(expected.c_str(), actual.c_str(), c["name"].as<const char*>());
+  }
+}
+
+void test_message_screen() {
+  const Pages one = paginate("hola");
+  EQ("Mensaje \x07           ", messageScreen(one, 9000).row(0));
+  EQ("hola                ", messageScreen(one, 9000).row(1));
+  TEST_ASSERT_EQUAL(6000, messageRotationMs(one));
+  TEST_ASSERT_EQUAL(0, messageRotationMs({}));
+  const Pages two = paginate("a\nb\nc\nd");
+  EQ("Mensaje \x07        1/2", messageScreen(two, 3999).row(0));
+  EQ("d                   ", messageScreen(two, 4000).row(1));
+  EQ("                    ", messageScreen(two, 4000).row(2));
+  EQ("a                   ", messageScreen(two, 8000).row(1));
+  TEST_ASSERT_EQUAL(8000, messageRotationMs(two));
 }
 
 void test_wifi_first_boot() {
@@ -172,6 +232,8 @@ int main() {
   RUN_TEST(test_chile_dst);
   RUN_TEST(test_weather);
   RUN_TEST(test_rotation);
+  RUN_TEST(test_shared_cases);
+  RUN_TEST(test_message_screen);
   RUN_TEST(test_wifi_first_boot);
   RUN_TEST(test_wifi_slow_router);
   RUN_TEST(test_wifi_drop_and_portal_use);

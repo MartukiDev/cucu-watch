@@ -5,6 +5,10 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  --color-lcd: var(--lcd);
+  --color-lcd-cell: var(--lcd-cell);
+  --color-lcd-ink: var(--lcd-ink);
+  --color-lcd-frame: var(--lcd-frame);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
@@ -49,13 +53,17 @@
 }
 
 :root {
+  --lcd: oklch(0.42 0.2 264);
+  --lcd-cell: oklch(0.45 0.2 264);
+  --lcd-ink: oklch(0.97 0.02 250);
+  --lcd-frame: oklch(0.2 0.02 264);
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
+  --primary: oklch(0.42 0.2 264);
   --primary-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);

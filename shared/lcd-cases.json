@@ -1,0 +1,20 @@
+{
+  "_": "Casos que deben cumplir por igual lib/lcd.ts y firmware/lib/cucu_core. Cada línea es lo que se ve en el LCD, sin relleno.",
+  "pages": [
+    { "name": "corto", "text": "hola", "pages": [["hola"]] },
+    { "name": "tildes y corazón", "text": "¿Cómo estás, mañana? ¡Te amo! ❤️", "pages": [["¿Cómo estás, mañana?", "¡Te amo! ♥"]] },
+    { "name": "mayúsculas sin tilde", "text": "ÁÉÍÓÚ Ñ Ü", "pages": [["AEIOU ñ U"]] },
+    { "name": "línea exacta de 20", "text": "12345678901234567890 a", "pages": [["12345678901234567890", "a"]] },
+    { "name": "palabra de 21", "text": "hola 123456789012345678901 fin", "pages": [["hola", "12345678901234567890", "1 fin"]] },
+    { "name": "saltos y espacios", "text": "  uno   dos \n\n\n tres\r\ncuatro  ", "pages": [["uno dos", "tres", "cuatro"]] },
+    { "name": "dos páginas", "text": "uno\ndos\ntres\ncuatro", "pages": [["uno", "dos", "tres"], ["cuatro"]] },
+    { "name": "emojis eliminados sin dejar huecos", "text": "hola 🐱 mundo 👩‍👩‍👧", "pages": [["hola mundo"]] },
+    { "name": "corazones de colores", "text": "💕🩷🖤💛", "pages": [["♥♥♥♥"]] },
+    { "name": "caritas", "text": "ay 😊😘😂😢 ya", "pages": [["ay :):*:D:( ya"]] },
+    { "name": "tipografía", "text": "“sí” ‘no’ — a…", "pages": [["\"sí\" 'no' - a..."]] },
+    { "name": "símbolos que la ROM no tiene", "text": "a\\b ~ 20º €5", "pages": [["a/b - 20° EUR5"]] },
+    { "name": "la expansión cuenta en el ancho", "text": "123456789012345678…", "pages": [["123456789012345678..", "."]] },
+    { "name": "solo emojis sin equivalente", "text": "🐱🚀", "pages": [] },
+    { "name": "vacío", "text": "   \n ", "pages": [] }
+  ]
+}

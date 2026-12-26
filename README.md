@@ -22,10 +22,14 @@ Cuentas locales: `emisor@cucu.local` y `duena@cucu.local`, clave `cucu-local-123
 ## Pruebas
 
 ```sh
-pnpm test:db     # permisos y RLS dentro de Postgres
-pnpm test:api    # privacidad por HTTP con sesiones reales
+pnpm test:unit        # división de texto y caracteres del LCD
+pnpm test:db          # permisos y RLS dentro de Postgres
+pnpm test:api         # privacidad por HTTP con sesiones reales
+pnpm test:functions   # pull y ack; antes, en otra terminal: supabase functions serve
 pnpm typecheck && pnpm lint && pnpm build
 ```
+
+`shared/lcd-cases.json` contiene los casos que deben cumplir por igual la web y el firmware.
 
 ## Proyecto real de Supabase
 
@@ -35,6 +39,8 @@ pnpm typecheck && pnpm lint && pnpm build
 4. En Authentication > Users, crea las dos cuentas con el correo confirmado.
 5. Genera el token del dispositivo con `node scripts/hash_token.mjs` y guarda el token en un lugar seguro.
 6. Completa `supabase/setup.example.sql` en el SQL Editor y ejecútalo.
+7. Publica las funciones del reloj: `supabase functions deploy pull ack`.
+8. Copia `firmware/src/secrets.example.h` como `firmware/src/secrets.h` y complétalo con el host y el token.
 
 ## Firmware
 

@@ -53,7 +53,7 @@ Frame weatherScreen(const Weather& weather) {
   // Solo la localidad: "Putaendo, Región de..." -> "Putaendo".
   std::string city(weather.city);
   city = toLcd(city.substr(0, city.find(',')));
-  for (int i = 0; i < LCD_COLS - 6 && i < static_cast<int>(city.size()); ++i) frame.cells[0][i] = city[i];
+  frame.putEncoded(0, 0, city.substr(0, LCD_COLS - 6));
   frame.right(0, degrees(weather.now));
   frame.put(1, 0, weatherLabel(weather.code));
   frame.put(2, 0, "Mín " + degrees(weather.min) + "  Máx " + degrees(weather.max));
