@@ -1,0 +1,119 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+select plan(42);
+
+create function pg_temp.login(uid text) returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+end $$;
+-- Filas afectadas por un UPDATE o DELETE con el usuario actual.
+create function pg_temp.affected(q text) returns bigint language plpgsql as $$
+declare n bigint; begin execute q; get diagnostics n = row_count; return n; end $$;
+
+\set emisor '11111111-1111-1111-1111-111111111111'
+\set duena '22222222-2222-2222-2222-222222222222'
+\set intruso '33333333-3333-3333-3333-333333333333'
+
+insert into public.reminders (id, device_id, created_by, text, local_date, local_time, shared) values
+  ('a0000000-0000-0000-0000-000000000001', 'cucu-001', :'duena', 'privado', '2099-01-01', '09:00', false),
+  ('a0000000-0000-0000-0000-000000000002', 'cucu-001', :'duena', 'compartido', '2099-01-01', '10:00', true),
+  ('a0000000-0000-0000-0000-000000000003', 'cucu-001', :'emisor', 'del emisor', '2099-01-01', '11:00', false);
+insert into public.alarm_events (id, device_id, reminder_id, occurrence) values
+  ('b0000000-0000-0000-0000-000000000001', 'cucu-001', 'a0000000-0000-0000-0000-000000000001', '2099-01-01 09:00');
+
+-- ---------- Emisor ----------
+select pg_temp.login(:'emisor');
+select results_eq('select text from public.reminders order by local_time',
+  array['compartido', 'del emisor'], 'emisor: ve los suyos y los compartidos, no los privados');
+select is_empty($$select 1 from public.reminders where id = 'a0000000-0000-0000-0000-000000000001'$$,
+  'emisor: no lee un privado aunque conozca su id');
+select is(pg_temp.affected($$update public.reminders set text = 'x' where id = 'a0000000-0000-0000-0000-000000000001'$$),
+  0::bigint, 'emisor: no edita un privado');
+select is(pg_temp.affected($$update public.reminders set shared = true$$ || $$ where id = 'a0000000-0000-0000-0000-000000000001'$$),
+  0::bigint, 'emisor: no puede compartirse un privado');
+select is(pg_temp.affected($$delete from public.reminders where id = 'a0000000-0000-0000-0000-000000000001'$$),
+  0::bigint, 'emisor: no borra un privado');
+select is(pg_temp.affected($$update public.reminders set text = 'editado' where id = 'a0000000-0000-0000-0000-000000000002'$$),
+  1::bigint, 'emisor: edita un compartido');
+select throws_ok($$update public.reminders set shared = false where id = 'a0000000-0000-0000-0000-000000000002'$$,
+  '42501', null, 'emisor: no cambia "Compartir" en uno de ella');
+select is(pg_temp.affected($$delete from public.reminders where id = 'a0000000-0000-0000-0000-000000000002'$$),
+  0::bigint, 'emisor: no borra uno compartido de ella');
+select throws_ok($$update public.reminders set created_by = '11111111-1111-1111-1111-111111111111'$$,
+  '42501', null, 'emisor: no cambia la autoría');
+select throws_ok($$insert into public.reminders (device_id, created_by, local_date, local_time)
+  values ('cucu-001', '22222222-2222-2222-2222-222222222222', '2099-01-01', '09:00')$$,
+  '42501', null, 'emisor: no crea a nombre de ella');
+select lives_ok($$insert into public.reminders (device_id, local_date, local_time) values ('cucu-001', '2099-01-01', '12:00')$$,
+  'emisor: crea una alarma sin texto');
+select lives_ok($$insert into public.messages (device_id, text) values ('cucu-001', 'hola')$$, 'emisor: envía mensajes');
+select throws_ok($$insert into public.messages (device_id, text, status) values ('cucu-001', 'x', 'entregado')$$,
+  '42501', null, 'emisor: no falsea el estado de entrega');
+select throws_ok($$insert into public.messages (device_id, text) values ('cucu-001', '   ')$$,
+  '23514', null, 'un mensaje vacío se rechaza');
+select throws_ok($$insert into public.messages (device_id, text) values ('cucu-001', repeat('a', 281))$$,
+  '23514', null, 'un mensaje de más de 280 caracteres se rechaza');
+select is((select count(*) from public.messages), 1::bigint, 'emisor: ve el historial');
+select results_eq('select text_visible, text from public.current_alarm()',
+  $$values (false, null::text)$$, 'emisor: ve que suena una alarma privada, sin el texto');
+select throws_ok('select reminder_id from public.alarm_events', '42501', null,
+  'emisor: no ve qué recordatorio originó la alarma');
+select throws_ok('select token_hash from public.devices', '42501', null, 'emisor: no lee el hash del token');
+select throws_ok('select sync_version from public.devices', '42501', null,
+  'emisor: no puede deducir cambios privados por la versión');
+select is(pg_temp.affected($$update public.device_settings set night_display_off = true$$), 1::bigint,
+  'emisor: cambia la configuración');
+select throws_ok($$update public.profiles set role = 'duena'$$, '42501', null, 'emisor: no cambia su rol');
+select ok(public.stop_alarm('b0000000-0000-0000-0000-000000000001'), 'emisor: apaga una alarma, incluso privada');
+
+-- ---------- Dueña ----------
+select pg_temp.login(:'duena');
+select is((select count(*) from public.reminders), 4::bigint, 'dueña: ve los suyos y los del emisor');
+select is(pg_temp.affected($$update public.reminders set text = 'ok' where id = 'a0000000-0000-0000-0000-000000000003'$$),
+  1::bigint, 'dueña: edita los del emisor');
+select is(pg_temp.affected($$delete from public.reminders where id = 'a0000000-0000-0000-0000-000000000003'$$),
+  1::bigint, 'dueña: borra los del emisor');
+select lives_ok($$update public.reminders set shared = true where id = 'a0000000-0000-0000-0000-000000000001'$$,
+  'dueña: comparte uno suyo');
+select lives_ok($$update public.reminders set shared = false where id = 'a0000000-0000-0000-0000-000000000001'$$,
+  'dueña: deja de compartirlo');
+select throws_ok($$insert into public.messages (device_id, text) values ('cucu-001', 'x')$$,
+  '42501', null, 'dueña: no envía mensajes');
+select is((select count(*) from public.messages), 1::bigint, 'dueña: ve el historial');
+select is(pg_temp.affected($$update public.device_settings set display_on = false$$), 1::bigint,
+  'dueña: cambia la configuración');
+select results_eq('select text_visible, text, stop_requested from public.current_alarm()',
+  $$values (true, 'privado'::text, true)$$, 'dueña: ve el texto de su alarma');
+select ok(public.stop_alarm('b0000000-0000-0000-0000-000000000001'), 'dueña: apaga una alarma');
+select throws_ok($$insert into public.reminders (device_id, local_date, local_time, repeat)
+  values ('cucu-001', '2099-01-01', '09:00', 'semanal')$$, '23514', null, 'semanal exige elegir días');
+select throws_ok($$insert into public.reminders (device_id, local_date, local_time)
+  select 'cucu-001', '2099-01-01', '09:00' from generate_series(1, 51)$$,
+  '23514', null, 'no hay más de 50 recordatorios activos');
+
+-- ---------- Cuenta autenticada sin perfil ----------
+select pg_temp.login(:'intruso');
+select is((select count(*) from public.reminders) + (select count(*) from public.messages)
+  + (select count(*) from public.profiles) + (select count(*) from public.device_settings)
+  + (select count(id) from public.devices) + (select count(id) from public.alarm_events),
+  0::bigint, 'sin perfil: no ve nada');
+select is_empty('select * from public.current_alarm()', 'sin perfil: no ve alarmas');
+select throws_ok($$select public.stop_alarm('b0000000-0000-0000-0000-000000000001')$$, '42501', null,
+  'sin perfil: no apaga alarmas');
+select throws_ok($$insert into public.reminders (device_id, local_date, local_time)
+  values ('cucu-001', '2099-01-01', '09:00')$$, null, null, 'sin perfil: no crea recordatorios');
+
+-- ---------- Sin sesión y sincronización ----------
+reset role;
+set local role anon;
+select throws_ok('select 1 from public.reminders', '42501', null, 'sin sesión: no accede a recordatorios');
+reset role;
+create temp table antes as select sync_version v from public.devices;
+update public.reminders set paused = true where id = 'a0000000-0000-0000-0000-000000000002';
+select is((select sync_version from public.devices), (select v + 1 from antes), 'editar un recordatorio sube la versión');
+select is((select count(*) from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and not relrowsecurity),
+  0::bigint, 'todas las tablas públicas tienen RLS');
+
+select * from finish();
+rollback;
