@@ -1,5 +1,7 @@
+import { Settings } from "lucide-react";
+import Link from "next/link";
 import { AutoRefresh } from "@/components/auto-refresh";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/dates";
 import { describeDay, nextOccurrence, nowInChile, REMINDER_COLUMNS, type Reminder } from "@/lib/reminders";
 import { getProfile } from "@/lib/session";
@@ -35,9 +37,15 @@ export default async function HomePage() {
       <AutoRefresh seconds={30} />
       <header className="flex items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold">Hola, {profile?.name}</h1>
-        <form action={logout}>
-          <Button type="submit" variant="ghost" className="h-11 px-4">Salir</Button>
-        </form>
+        <div className="flex items-center gap-1">
+          <Link href="/configuracion" aria-label="Configuración" title="Configuración"
+            className={buttonVariants({ variant: "ghost", className: "size-11" })}>
+            <Settings aria-hidden className="size-5" />
+          </Link>
+          <form action={logout}>
+            <Button type="submit" variant="ghost" className="h-11 px-4">Salir</Button>
+          </form>
+        </div>
       </header>
       <section className="rounded-xl bg-muted p-5">
         <h2 className="text-lg font-medium">{device.online ? "El reloj está conectado" : "El reloj no está conectado"}</h2>
@@ -48,14 +56,14 @@ export default async function HomePage() {
         )}
       </section>
       <section>
-        <h2 className="text-lg font-medium">Próximo recordatorio</h2>
+        <h2 className="text-lg font-medium">Lo próximo que suena</h2>
         {next ? (
           <p className="mt-2 flex items-baseline gap-3">
             <span className="text-4xl font-semibold tabular-nums">{next.at.slice(11)}</span>
             <span className="min-w-0 break-words">{next.text}, {next.day}</span>
           </p>
         ) : (
-          <p className="mt-1 text-muted-foreground">No hay ninguno programado.</p>
+          <p className="mt-1 text-muted-foreground">No hay nada programado.</p>
         )}
       </section>
     </>

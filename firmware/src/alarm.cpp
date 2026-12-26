@@ -34,11 +34,12 @@ void saveFired() {
 
 }  // namespace
 
-void begin() {
+void begin(bool resync) {
   mutex = xSemaphoreCreateMutex();
   prefs.begin("alarmas", false);
   std::vector<cucu::Reminder> reminders;
   if (cucu::deserialize(readBytes("lista"), reminders, syncVersion)) alarms.setReminders(std::move(reminders));
+  if (resync) syncVersion = 0;
   const std::string bytes = readBytes("sonaron");
   std::vector<cucu::Alarms::Fired> fired(bytes.size() / sizeof(cucu::Alarms::Fired));
   memcpy(fired.data(), bytes.data(), fired.size() * sizeof(cucu::Alarms::Fired));

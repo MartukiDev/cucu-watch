@@ -8,6 +8,7 @@
 
 #include "alarms.h"
 #include "lcd_text.h"
+#include "night.h"
 #include "pages.h"
 #include "rotation.h"
 #include "screens.h"
@@ -326,6 +327,27 @@ void test_reminder_storage() {
   TEST_ASSERT_FALSE(deserialize("", loaded, version));
 }
 
+static int minutesOf(const char* time) { return atoi(time) * 60 + atoi(time + 3); }
+
+void test_shared_night_cases() {
+  std::ifstream file("../shared/night-cases.json");
+  JsonDocument doc;
+  TEST_ASSERT_FALSE(deserializeJson(doc, file));
+  TEST_ASSERT_GREATER_THAN(10, doc["cases"].size());
+  const time_t now = 1798286400;
+  for (JsonObject c : doc["cases"].as<JsonArray>()) {
+    Settings s;
+    s.nightStart = minutesOf(c["start"]);
+    s.nightEnd = minutesOf(c["end"]);
+    s.nightDisplayOff = c["off_at_night"];
+    s.displayOn = c["on"];
+    s.displayOnAt = c["on_ago"].is<int>() ? now - c["on_ago"].as<int>() * 60 : 0;
+    const int minute = minutesOf(c["now"]);
+    TEST_ASSERT_EQUAL_MESSAGE(c["night"].as<bool>(), isNight(s, minute), c["name"].as<const char*>());
+    TEST_ASSERT_EQUAL_MESSAGE(c["dark"].as<bool>(), isDark(s, now, minute), c["name"].as<const char*>());
+  }
+}
+
 void test_alarm_screen() {
   Frame f = alarmScreen(paginate(toLcd("Tomar agua")), 9, 5, 0);
   EQ("Recordatorio   09:05", f.row(0));
@@ -405,6 +427,7 @@ int main() {
   RUN_TEST(test_alarm_midnight_and_dst);
   RUN_TEST(test_reminder_storage);
   RUN_TEST(test_alarm_screen);
+  RUN_TEST(test_shared_night_cases);
   RUN_TEST(test_wifi_first_boot);
   RUN_TEST(test_wifi_slow_router);
   RUN_TEST(test_wifi_drop_and_portal_use);

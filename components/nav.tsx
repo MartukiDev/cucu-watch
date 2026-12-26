@@ -1,13 +1,14 @@
 "use client";
 
-import { AlarmClock, House, MessageSquareHeart } from "lucide-react";
+import { AlarmClock, House, ListTodo, MessageSquareHeart } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const LINKS = [
   { href: "/", label: "Inicio", icon: House },
   { href: "/mensajes", label: "Mensajes", icon: MessageSquareHeart },
-  { href: "/recordatorios", label: "Recordatorios", icon: AlarmClock },
+  { href: "/alarmas", label: "Alarmas", icon: AlarmClock },
+  { href: "/recordatorios", label: "Recordatorios", icon: ListTodo },
 ];
 
 export function Nav() {

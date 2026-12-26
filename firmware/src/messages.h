@@ -8,9 +8,10 @@ namespace messages {
 enum class Received { Stored, Duplicate, Full, Failed };
 
 void begin();
-Received receive(const char* id, const std::string& encoded);  // si Stored o Duplicate, se puede hacer ACK
+// quiet: llegó de noche, se mostrará sin sonido.
+Received receive(const char* id, const std::string& encoded, bool quiet);  // si Stored o Duplicate, se puede hacer ACK
 bool isFull();
-bool takeNext(std::string& encoded);  // el más antiguo por mostrar; pasa a ser el último
+bool takeNext(std::string& encoded, bool& quiet);  // el más antiguo por mostrar; pasa a ser el último
 std::string last();                   // vacío si no hay
 
 }  // namespace messages

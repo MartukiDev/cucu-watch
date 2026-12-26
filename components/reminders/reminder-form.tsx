@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { KINDS, type Kind } from "@/lib/kinds";
 import { REMINDER_MAX, WEEKDAYS, type Reminder, type Repeat } from "@/lib/reminders";
 import { saveReminder, type SaveState } from "./actions";
 
@@ -18,8 +19,10 @@ const REPEAT_OPTIONS: { value: Repeat; label: string }[] = [
 const option =
   "flex h-12 cursor-pointer items-center justify-center rounded-lg border text-base has-checked:border-primary has-checked:bg-primary has-checked:text-primary-foreground has-focus-visible:ring-3 has-focus-visible:ring-ring/50";
 
-export function ReminderForm({ reminder, today, canShare }: { reminder?: Reminder; today: string; canShare: boolean }) {
-  const [state, action, pending] = useActionState<SaveState, FormData>(saveReminder.bind(null, reminder?.id ?? null), {});
+type Props = { kind: Kind; reminder?: Reminder; today: string; canShare: boolean };
+
+export function ReminderForm({ kind, reminder, today, canShare }: Props) {
+  const [state, action, pending] = useActionState<SaveState, FormData>(saveReminder.bind(null, kind, reminder?.id ?? null), {});
   // Controlados, para que un error no borre lo escrito.
   const [text, setText] = useState(reminder?.text ?? "");
   const [time, setTime] = useState(reminder?.local_time.slice(0, 5) ?? "");
@@ -38,12 +41,13 @@ export function ReminderForm({ reminder, today, canShare }: { reminder?: Reminde
       }}
       className="grid gap-7"
     >
-      <div className="grid gap-2">
-        <Label htmlFor="text">Texto (opcional)</Label>
-        <Input id="text" name="text" value={text} onChange={(e) => setText(e.target.value)} maxLength={REMINDER_MAX}
-          autoComplete="off" aria-describedby="text-help" className="h-12 text-base md:text-base" />
-        <p id="text-help" className="text-sm text-muted-foreground">Sin texto, el reloj muestra solo la hora de la alarma.</p>
-      </div>
+      {kind === "recordatorio" && (
+        <div className="grid gap-2">
+          <Label htmlFor="text">Qué recordar</Label>
+          <Input id="text" name="text" required value={text} onChange={(e) => setText(e.target.value)}
+            maxLength={REMINDER_MAX} autoComplete="off" className="h-12 text-base md:text-base" />
+        </div>
+      )}
 
       <div className="grid gap-2">
         <Label htmlFor="time">Hora</Label>
@@ -92,7 +96,7 @@ export function ReminderForm({ reminder, today, canShare }: { reminder?: Reminde
           <div>
             <Label htmlFor="shared" className="text-base">Compartir</Label>
             <p id="shared-help" className="text-sm text-muted-foreground">
-              {shared ? "La otra cuenta puede verlo y editarlo." : "Solo tú puedes verlo."}
+              {shared ? "También se puede ver y editar desde la otra cuenta." : kind === "alarma" ? "Solo tú puedes verla." : "Solo tú puedes verlo."}
             </p>
           </div>
           <Switch id="shared" name="shared" checked={shared} onCheckedChange={setShared} aria-describedby="shared-help" />
@@ -102,7 +106,7 @@ export function ReminderForm({ reminder, today, canShare }: { reminder?: Reminde
       <div className="grid gap-3">
         <p role="alert" className="min-h-5 text-sm text-destructive">{state.error}</p>
         <Button type="submit" disabled={pending} className="h-12 text-base">{pending ? "Guardando…" : "Guardar"}</Button>
-        <Link href="/recordatorios" className="flex h-12 items-center justify-center rounded-lg font-medium">Cancelar</Link>
+        <Link href={KINDS[kind].path} className="flex h-12 items-center justify-center rounded-lg font-medium">Cancelar</Link>
       </div>
     </form>
   );

@@ -12,6 +12,7 @@
 #include "pages.h"
 #include "rotation.h"
 #include "screens.h"
+#include "settings.h"
 #include "sound.h"
 
 namespace {
@@ -45,7 +46,8 @@ cucu::Frame infoScreen(const net::Status& status) {
   return frame;
 }
 
-void updateMessages(bool alarmActive) {
+// En la noche los mensajes no suenan, y si la pantalla está apagada esperan a la mañana.
+void updateMessages(bool alarmActive, bool night, bool dark) {
   const uint32_t now = millis();
   if (alarmActive) {  // la alarma tiene prioridad: el mensaje espera su minuto completo
     messageSince = now;
@@ -53,18 +55,19 @@ void updateMessages(bool alarmActive) {
   }
   if (messageFixed && now - messageSince < MESSAGE_FIXED_MS) return;
   std::string text;
-  if (messages::takeNext(text)) {
+  bool quiet = false;
+  if (!(night && dark) && messages::takeNext(text, quiet)) {
     lastMessage = cucu::paginate(text);
     messageFixed = true;
     messageSince = now;
-    sound::play(sound::Melody::Message);
+    if (!night && !quiet) sound::play(sound::Melody::Message);
   } else if (messageFixed) {
     messageFixed = false;
     rotation.restart(now);
   }
 }
 
-cucu::Frame compose(const net::Status& status, const input::State& keys, const alarm_clock::Snapshot& alarm) {
+cucu::Frame compose(const net::Status& status, const tm& local, const input::State& keys, const alarm_clock::Snapshot& alarm) {
   if (keys.secondsToWifiReset >= 0) return wifiResetScreen(keys.secondsToWifiReset);
   if (alarm.active())
     return cucu::alarmScreen(cucu::paginate(alarm.text), alarm.hour, alarm.minute, alarm.elapsedMs);
@@ -81,9 +84,6 @@ cucu::Frame compose(const net::Status& status, const input::State& keys, const a
     case cucu::Screen::Message: return cucu::messageScreen(lastMessage, rotation.elapsed(now));
     case cucu::Screen::Clock: break;
   }
-  const time_t utc = time(nullptr);
-  tm local;
-  localtime_r(&utc, &local);
   return cucu::clockScreen(local, status.connected);
 }
 
@@ -96,7 +96,7 @@ void setup() {
   sound::begin();
   input::begin();
   messages::begin();
-  alarm_clock::begin();
+  alarm_clock::begin(!settings::begin());
   lastMessage = cucu::paginate(messages::last());
   net::begin();
   cloud::begin();
@@ -115,7 +115,17 @@ void loop() {
   const net::Status status = net::status();
   if (status.timeSynced) alarm_clock::update();
   const alarm_clock::Snapshot alarm = alarm_clock::snapshot();
-  updateMessages(alarm.active());
-  display::show(compose(status, keys, alarm));
+
+  const time_t utc = time(nullptr);
+  tm local;
+  localtime_r(&utc, &local);
+  const cucu::Settings config = settings::get();
+  const int minute = local.tm_hour * 60 + local.tm_min;
+  const bool night = status.timeSynced && cucu::isNight(config, minute);
+  const bool dark = status.timeSynced && cucu::isDark(config, utc, minute);
+  updateMessages(alarm.active(), night, dark);
+
+  display::show(compose(status, local, keys, alarm));
+  display::backlight(!dark || alarm.active() || messageFixed || infoVisible || keys.secondsToWifiReset >= 0);
   delay(20);
 }

@@ -1,0 +1,17 @@
+{
+  "_": "Casos comunes de lib/night.ts y firmware/lib/cucu_core. on_ago: minutos desde que alguien encendió la pantalla (ausente: nunca).",
+  "cases": [
+    { "name": "tarde", "now": "15:00", "start": "23:00", "end": "08:00", "night": false, "off_at_night": true, "on": true, "dark": false },
+    { "name": "justo al empezar", "now": "23:00", "start": "23:00", "end": "08:00", "night": true, "off_at_night": true, "on": true, "dark": true },
+    { "name": "un minuto antes", "now": "22:59", "start": "23:00", "end": "08:00", "night": false, "off_at_night": true, "on": true, "dark": false },
+    { "name": "madrugada", "now": "03:00", "start": "23:00", "end": "08:00", "night": true, "off_at_night": true, "on": true, "dark": true },
+    { "name": "justo al terminar", "now": "08:00", "start": "23:00", "end": "08:00", "night": false, "off_at_night": true, "on": true, "dark": false },
+    { "name": "noche sin apagado automático", "now": "03:00", "start": "23:00", "end": "08:00", "night": true, "off_at_night": false, "on": true, "dark": false },
+    { "name": "horario que no cruza la medianoche", "now": "14:00", "start": "13:00", "end": "15:00", "night": true, "off_at_night": true, "on": true, "dark": true },
+    { "name": "inicio y fin iguales: sin noche", "now": "10:00", "start": "10:00", "end": "10:00", "night": false, "off_at_night": true, "on": true, "dark": false },
+    { "name": "apagada a mano de día", "now": "15:00", "start": "23:00", "end": "08:00", "night": false, "off_at_night": false, "on": false, "dark": true },
+    { "name": "encendida a mano esta noche", "now": "03:00", "start": "23:00", "end": "08:00", "night": true, "off_at_night": true, "on": true, "on_ago": 60, "dark": false },
+    { "name": "encendida a mano antes de la noche", "now": "03:00", "start": "23:00", "end": "08:00", "night": true, "off_at_night": true, "on": true, "on_ago": 300, "dark": true },
+    { "name": "encendida a mano la noche anterior", "now": "03:00", "start": "23:00", "end": "08:00", "night": true, "off_at_night": true, "on": true, "on_ago": 1440, "dark": true }
+  ]
+}

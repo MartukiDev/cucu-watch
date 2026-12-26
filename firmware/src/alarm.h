@@ -20,7 +20,7 @@ struct Snapshot {
   bool active() const { return state != cucu::Alarms::State::Idle; }
 };
 
-void begin();
+void begin(bool resync);  // resync: pedir todo de nuevo al servidor
 void update();  // llamar seguido desde loop(), con la hora ya sincronizada
 Snapshot snapshot();
 void silence();

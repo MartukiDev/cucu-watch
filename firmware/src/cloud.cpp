@@ -11,6 +11,7 @@
 #include "https.h"
 #include "messages.h"
 #include "net.h"
+#include "settings.h"
 
 #if __has_include("secrets.h")
 #include "secrets.h"
@@ -31,23 +32,18 @@ constexpr uint32_t POLL_GAP_MS = 1000;
 constexpr uint32_t POLL_RETRY_MIN_MS = 2000;
 constexpr uint32_t POLL_RETRY_MAX_MS = 60UL * 1000;
 
-// Valores iniciales; en la fase 5 vendrán de la web.
-constexpr const char* CITY = "Putaendo";
-constexpr double LATITUDE = -32.62642;
-constexpr double LONGITUDE = -70.7184;
-
 SemaphoreHandle_t mutex;
 cucu::Weather current;
 
 // ---------- Clima ----------
 
-bool fetchWeather() {
+bool fetchWeather(const cucu::Settings& place) {
   char path[260];
   snprintf(path, sizeof(path),
            "/v1/forecast?latitude=%.5f&longitude=%.5f&current=temperature_2m,weather_code"
            "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max"
            "&timezone=auto&forecast_days=1",
-           LATITUDE, LONGITUDE);
+           place.latitude, place.longitude);
   https::Session session("api.open-meteo.com");
   const https::Response response = session.get(path, 10000);
   JsonDocument doc;
@@ -62,7 +58,7 @@ bool fetchWeather() {
     return false;
   }
   cucu::Weather weather;
-  strlcpy(weather.city, CITY, sizeof(weather.city));
+  strlcpy(weather.city, place.city, sizeof(weather.city));
   weather.now = lroundf(now.as<float>());
   weather.code = code.as<int>();
   weather.min = lroundf(min.as<float>());
@@ -80,9 +76,20 @@ bool fetchWeather() {
 void updateWeather() {
   static bool started = false;
   static uint32_t last = 0, wait = 0, retry = WEATHER_RETRY_MIN_MS;
+  static double latitude = 0, longitude = 0;
+  const cucu::Settings place = settings::get();
+  if (place.latitude != latitude || place.longitude != longitude) {  // cambió la ciudad
+    latitude = place.latitude;
+    longitude = place.longitude;
+    started = false;
+    retry = WEATHER_RETRY_MIN_MS;
+    xSemaphoreTake(mutex, portMAX_DELAY);
+    current.valid = false;
+    xSemaphoreGive(mutex);
+  }
   if (started && millis() - last < wait) return;
   started = true;
-  if (fetchWeather()) {
+  if (fetchWeather(place)) {
     wait = WEATHER_EVERY_MS;
     retry = WEATHER_RETRY_MIN_MS;
   } else {
@@ -125,10 +132,17 @@ bool reportAlarm(https::Session& supabase, const alarm_clock::Snapshot& alarm) {
   return true;
 }
 
+bool isNightNow() {
+  const time_t now = time(nullptr);
+  tm local;
+  localtime_r(&now, &local);
+  return cucu::isNight(settings::get(), local.tm_hour * 60 + local.tm_min);
+}
+
 bool receiveMessage(https::Session& supabase, JsonObjectConst message) {
   const char* id = message["id"] | "";
   const std::string text = message["text"] | "";
-  const messages::Received result = messages::receive(id, cucu::toLcd(text));
+  const messages::Received result = messages::receive(id, cucu::toLcd(text), isNightNow());
   if (result == messages::Received::Failed) {
     Serial.println("Mensaje: no se pudo guardar");
     return false;
@@ -139,6 +153,25 @@ bool receiveMessage(https::Session& supabase, JsonObjectConst message) {
   return supabase.post("/functions/v1/ack", String("{\"message_id\":\"") + id + "\"}", 15000, DEVICE).status == 200;
 }
 
+bool parseTime(const char* text, int& hour, int& minute) {
+  return sscanf(text, "%2d:%2d", &hour, &minute) == 2 && hour >= 0 && hour < 24 && minute >= 0 && minute < 60;
+}
+
+void receiveSettings(JsonObjectConst item) {
+  cucu::Settings next = settings::get();
+  const std::string city = item["city"] | "";  // "Putaendo, Región de..." -> "Putaendo"
+  if (!city.empty()) strlcpy(next.city, city.substr(0, city.find(',')).c_str(), sizeof(next.city));
+  next.latitude = item["latitude"] | next.latitude;
+  next.longitude = item["longitude"] | next.longitude;
+  int hour, minute;
+  if (parseTime(item["night_start"] | "", hour, minute)) next.nightStart = hour * 60 + minute;
+  if (parseTime(item["night_end"] | "", hour, minute)) next.nightEnd = hour * 60 + minute;
+  next.nightDisplayOff = item["night_display_off"] | next.nightDisplayOff;
+  next.displayOn = item["display_on"] | next.displayOn;
+  next.displayOnAt = item["display_on_at"] | 0u;
+  settings::set(next);
+}
+
 void receiveReminders(JsonObjectConst sync) {
   std::vector<cucu::Reminder> reminders;
   for (JsonObjectConst item : sync["reminders"].as<JsonArrayConst>()) {
@@ -147,7 +180,7 @@ void receiveReminders(JsonObjectConst sync) {
     r.text = cucu::toLcd(item["text"] | "");
     int hour = 0, minute = 0;
     if (!cucu::parseDate(item["date"] | "", r.date) || !cucu::parseRepeat(item["repeat"] | "", r.repeat) ||
-        sscanf(item["time"] | "", "%2d:%2d", &hour, &minute) != 2) {
+        !parseTime(item["time"] | "", hour, minute)) {
       Serial.println("Recordatorio ilegible, se omite");
       continue;
     }
@@ -169,7 +202,10 @@ bool poll(https::Session& supabase, int waitSeconds) {
 
   if (!alarmEvent.isEmpty() && alarmEvent == (doc["stop"] | "") && alarm_clock::snapshot().serial == eventSerial)
     alarm_clock::silence();
-  if (doc["sync"].is<JsonObjectConst>()) receiveReminders(doc["sync"]);
+  if (doc["sync"].is<JsonObjectConst>()) {
+    receiveSettings(doc["sync"]["settings"]);  // antes: receiveReminders guarda la versión
+    receiveReminders(doc["sync"]);
+  }
   if (doc["message"].is<JsonObjectConst>()) return receiveMessage(supabase, doc["message"]);
   return true;
 }

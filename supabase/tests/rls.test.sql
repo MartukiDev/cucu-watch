@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(47);
+select plan(51);
 
 create function pg_temp.login(uid text) returns void language plpgsql as $$
 begin
@@ -88,6 +88,8 @@ select throws_ok($$insert into public.messages (device_id, text) values ('cucu-0
 select is((select count(*) from public.messages), 1::bigint, 'dueña: ve el historial');
 select is(pg_temp.affected($$update public.device_settings set display_on = false$$), 1::bigint,
   'dueña: cambia la configuración');
+select lives_ok('select public.set_display(true)', 'dueña: enciende la pantalla');
+select ok((select display_on and display_on_at is not null from public.device_settings), 'encender guarda el momento');
 select results_eq('select text_visible, text, stop_requested from public.current_alarm()',
   $$values (true, 'privado'::text, true)$$, 'dueña: ve el texto de su alarma');
 select ok(public.stop_alarm('b0000000-0000-0000-0000-000000000001'), 'dueña: apaga una alarma');
@@ -106,6 +108,7 @@ select is((select count(*) from public.reminders) + (select count(*) from public
   + (select count(id) from public.devices) + (select count(id) from public.alarm_events),
   0::bigint, 'sin perfil: no ve nada');
 select is_empty('select * from public.current_alarm()', 'sin perfil: no ve alarmas');
+select throws_ok('select public.set_display(false)', '42501', null, 'sin perfil: no cambia la pantalla');
 select throws_ok($$select public.stop_alarm('b0000000-0000-0000-0000-000000000001')$$, '42501', null,
   'sin perfil: no apaga alarmas');
 select throws_ok($$insert into public.reminders (device_id, local_date, local_time)
@@ -123,6 +126,8 @@ insert into public.reminders (id, device_id, created_by, text, local_date, local
 create temp table poll as select public.device_poll('cucu-001', 0, true) j;
 select ok((select j #> '{sync,reminders}' @> '[{"text":"semanal","time":"07:05","repeat":"semanal","weekdays":31}]' from poll),
   'sincroniza los recordatorios activos con todos sus datos');
+select ok((select j #> '{sync,settings}' @> '{"night_start":"23:00","night_end":"08:00","display_on":true}' from poll),
+  'sincroniza la configuración');
 select ok((select j::text !~ 'vencido|pausado' from poll), 'no sincroniza vencidos ni pausados');
 select is((select j ->> 'stop' from poll), 'b0000000-0000-0000-0000-000000000001', 'entrega la orden de apagar');
 select is((select public.device_poll('cucu-001', sync_version, true) -> 'sync' from public.devices), null,

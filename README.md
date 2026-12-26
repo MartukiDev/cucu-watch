@@ -39,8 +39,15 @@ pnpm typecheck && pnpm lint && pnpm build
 4. En Authentication > Users, crea las dos cuentas con el correo confirmado.
 5. Genera el token del dispositivo con `node scripts/hash_token.mjs` y guarda el token en un lugar seguro.
 6. Completa `supabase/setup.example.sql` en el SQL Editor y ejecútalo.
-7. Publica las funciones del reloj: `supabase functions deploy pull ack`.
+7. Publica las funciones del reloj: `supabase functions deploy pull ack alarm`.
 8. Copia `firmware/src/secrets.example.h` como `firmware/src/secrets.h` y complétalo con el host y el token.
+
+## Cómo se comporta
+
+- **Alarmas y recordatorios** son lo mismo en la base de datos y en el reloj. La web los separa: una alarma no tiene texto y un recordatorio sí.
+- Suenan 30 segundos, también de noche y sin internet. Si el reloj se reinicia sin internet no sabe la hora (no tiene RTC) y no suenan hasta que vuelva la conexión.
+- **De noche** los mensajes no suenan. Si además la pantalla está apagada, esperan y se muestran sin sonido al terminar el horario.
+- **Encender la pantalla** durante la noche vale hasta que esa noche termina. Apagarla a mano vale hasta que alguien la encienda.
 
 ## Firmware
 
