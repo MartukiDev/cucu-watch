@@ -1,3 +1,4 @@
+import { AlarmBanner } from "@/components/alarm-banner";
 import { Nav } from "@/components/nav";
 import { Button } from "@/components/ui/button";
 import { getProfile } from "@/lib/session";
@@ -18,7 +19,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   }
   return (
     <>
-      <main className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-8 px-5 pt-8 pb-28">{children}</main>
+      <main className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-8 px-5 pt-8 pb-28">
+        <AlarmBanner />
+        {children}
+      </main>
       <Nav />
     </>
   );

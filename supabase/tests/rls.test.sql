@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(42);
+select plan(47);
 
 create function pg_temp.login(uid text) returns void language plpgsql as $$
 begin
@@ -91,6 +91,8 @@ select is(pg_temp.affected($$update public.device_settings set display_on = fals
 select results_eq('select text_visible, text, stop_requested from public.current_alarm()',
   $$values (true, 'privado'::text, true)$$, 'dueña: ve el texto de su alarma');
 select ok(public.stop_alarm('b0000000-0000-0000-0000-000000000001'), 'dueña: apaga una alarma');
+select throws_ok($$select public.device_poll('cucu-001', 0, true)$$, '42501', null,
+  'la web no puede usar la consulta del dispositivo');
 select throws_ok($$insert into public.reminders (device_id, local_date, local_time, repeat)
   values ('cucu-001', '2099-01-01', '09:00', 'semanal')$$, '23514', null, 'semanal exige elegir días');
 select throws_ok($$insert into public.reminders (device_id, local_date, local_time)
@@ -114,6 +116,17 @@ reset role;
 set local role anon;
 select throws_ok('select 1 from public.reminders', '42501', null, 'sin sesión: no accede a recordatorios');
 reset role;
+insert into public.reminders (id, device_id, created_by, text, local_date, local_time, repeat, weekdays, paused) values
+  ('a0000000-0000-0000-0000-000000000011', 'cucu-001', :'duena', 'vencido', '2020-01-01', '09:00', 'una_vez', null, false),
+  ('a0000000-0000-0000-0000-000000000012', 'cucu-001', :'duena', 'pausado', '2099-01-01', '09:00', 'una_vez', null, true),
+  ('a0000000-0000-0000-0000-000000000013', 'cucu-001', :'duena', 'semanal', '2020-01-01', '07:05', 'semanal', 31, false);
+create temp table poll as select public.device_poll('cucu-001', 0, true) j;
+select ok((select j #> '{sync,reminders}' @> '[{"text":"semanal","time":"07:05","repeat":"semanal","weekdays":31}]' from poll),
+  'sincroniza los recordatorios activos con todos sus datos');
+select ok((select j::text !~ 'vencido|pausado' from poll), 'no sincroniza vencidos ni pausados');
+select is((select j ->> 'stop' from poll), 'b0000000-0000-0000-0000-000000000001', 'entrega la orden de apagar');
+select is((select public.device_poll('cucu-001', sync_version, true) -> 'sync' from public.devices), null,
+  'con la versión al día no repite la sincronización');
 create temp table antes as select sync_version v from public.devices;
 update public.reminders set paused = true where id = 'a0000000-0000-0000-0000-000000000002';
 select is((select sync_version from public.devices), (select v + 1 from antes), 'editar un recordatorio sube la versión');

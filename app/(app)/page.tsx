@@ -1,6 +1,7 @@
 import { AutoRefresh } from "@/components/auto-refresh";
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/dates";
+import { describeDay, nextOccurrence, nowInChile, REMINDER_COLUMNS, type Reminder } from "@/lib/reminders";
 import { getProfile } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
 import { logout } from "../login/actions";
@@ -16,8 +17,19 @@ async function getDevice() {
   return { lastSeen, online: lastSeen !== null && Date.now() - Date.parse(lastSeen) < ONLINE_MS };
 }
 
+async function getNextReminder() {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("reminders").select(REMINDER_COLUMNS).eq("paused", false).returns<Reminder[]>();
+  if (error) throw new Error("No se pudieron consultar los recordatorios", { cause: error });
+  const now = nowInChile();
+  const [first] = data
+    .flatMap((r) => { const at = nextOccurrence(r, now); return at ? [{ at, text: r.text ?? "Alarma" }] : []; })
+    .sort((a, b) => a.at.localeCompare(b.at));
+  return first && { ...first, day: describeDay(first.at.slice(0, 10), now) };
+}
+
 export default async function HomePage() {
-  const [profile, device] = await Promise.all([getProfile(), getDevice()]);
+  const [profile, device, next] = await Promise.all([getProfile(), getDevice(), getNextReminder()]);
   return (
     <>
       <AutoRefresh seconds={30} />
@@ -33,6 +45,17 @@ export default async function HomePage() {
           <p className="mt-1 text-muted-foreground">
             {device.lastSeen ? `Última conexión: ${formatDateTime(device.lastSeen)}` : "Todavía no se ha conectado."}
           </p>
+        )}
+      </section>
+      <section>
+        <h2 className="text-lg font-medium">Próximo recordatorio</h2>
+        {next ? (
+          <p className="mt-2 flex items-baseline gap-3">
+            <span className="text-4xl font-semibold tabular-nums">{next.at.slice(11)}</span>
+            <span className="min-w-0 break-words">{next.text}, {next.day}</span>
+          </p>
+        ) : (
+          <p className="mt-1 text-muted-foreground">No hay ninguno programado.</p>
         )}
       </section>
     </>

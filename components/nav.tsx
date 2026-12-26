@@ -1,12 +1,13 @@
 "use client";
 
-import { House, MessageSquareHeart } from "lucide-react";
+import { AlarmClock, House, MessageSquareHeart } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const LINKS = [
   { href: "/", label: "Inicio", icon: House },
   { href: "/mensajes", label: "Mensajes", icon: MessageSquareHeart },
+  { href: "/recordatorios", label: "Recordatorios", icon: AlarmClock },
 ];
 
 export function Nav() {
@@ -18,7 +19,7 @@ export function Nav() {
           <li key={href} className="flex-1">
             <Link
               href={href}
-              aria-current={pathname === href ? "page" : undefined}
+              aria-current={(href === "/" ? pathname === "/" : pathname.startsWith(href)) ? "page" : undefined}
               className="flex h-16 flex-col items-center justify-center gap-1 text-xs text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset aria-[current=page]:font-medium aria-[current=page]:text-primary"
             >
               <Icon aria-hidden className="size-6" />

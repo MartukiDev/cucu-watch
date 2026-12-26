@@ -3,6 +3,7 @@
 
 #include <ctime>
 
+#include "alarm.h"
 #include "cloud.h"
 #include "display.h"
 #include "input.h"
@@ -44,8 +45,12 @@ cucu::Frame infoScreen(const net::Status& status) {
   return frame;
 }
 
-void updateMessages() {
+void updateMessages(bool alarmActive) {
   const uint32_t now = millis();
+  if (alarmActive) {  // la alarma tiene prioridad: el mensaje espera su minuto completo
+    messageSince = now;
+    return;
+  }
   if (messageFixed && now - messageSince < MESSAGE_FIXED_MS) return;
   std::string text;
   if (messages::takeNext(text)) {
@@ -59,8 +64,10 @@ void updateMessages() {
   }
 }
 
-cucu::Frame compose(const net::Status& status, const input::State& keys) {
+cucu::Frame compose(const net::Status& status, const input::State& keys, const alarm_clock::Snapshot& alarm) {
   if (keys.secondsToWifiReset >= 0) return wifiResetScreen(keys.secondsToWifiReset);
+  if (alarm.active())
+    return cucu::alarmScreen(cucu::paginate(alarm.text), alarm.hour, alarm.minute, alarm.elapsedMs);
   if (infoVisible) return infoScreen(status);
   if (messageFixed) return cucu::messageScreen(lastMessage, millis() - messageSince);
   if (!status.timeSynced) {  // nunca se muestra una hora sin confirmar por NTP
@@ -89,6 +96,7 @@ void setup() {
   sound::begin();
   input::begin();
   messages::begin();
+  alarm_clock::begin();
   lastMessage = cucu::paginate(messages::last());
   net::begin();
   cloud::begin();
@@ -104,7 +112,10 @@ void loop() {
     infoSince = millis();
   }
   if (infoVisible && millis() - infoSince >= INFO_MS) infoVisible = false;
-  updateMessages();
-  display::show(compose(net::status(), keys));
+  const net::Status status = net::status();
+  if (status.timeSynced) alarm_clock::update();
+  const alarm_clock::Snapshot alarm = alarm_clock::snapshot();
+  updateMessages(alarm.active());
+  display::show(compose(status, keys, alarm));
   delay(20);
 }

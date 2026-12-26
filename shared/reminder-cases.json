@@ -1,0 +1,21 @@
+{
+  "_": "Días en que suena cada repetición. Casos comunes de lib/reminders.ts y firmware/lib/cucu_core. weekdays: lunes = 1 ... domingo = 64.",
+  "occurs": [
+    { "name": "una vez, el día", "repeat": "una_vez", "date": "2026-12-26", "on": "2026-12-26", "expected": true },
+    { "name": "una vez, después", "repeat": "una_vez", "date": "2026-12-26", "on": "2026-12-27", "expected": false },
+    { "name": "diaria, después", "repeat": "diaria", "date": "2026-12-26", "on": "2027-03-01", "expected": true },
+    { "name": "diaria, antes de empezar", "repeat": "diaria", "date": "2026-12-26", "on": "2026-12-25", "expected": false },
+    { "name": "lunes a viernes, viernes", "repeat": "semanal", "weekdays": 31, "date": "2026-12-01", "on": "2026-12-25", "expected": true },
+    { "name": "lunes a viernes, sábado", "repeat": "semanal", "weekdays": 31, "date": "2026-12-01", "on": "2026-12-26", "expected": false },
+    { "name": "solo domingo", "repeat": "semanal", "weekdays": 64, "date": "2026-12-01", "on": "2026-12-27", "expected": true },
+    { "name": "solo lunes", "repeat": "semanal", "weekdays": 1, "date": "2026-12-01", "on": "2026-12-28", "expected": true },
+    { "name": "semanal antes de empezar", "repeat": "semanal", "weekdays": 127, "date": "2026-12-26", "on": "2026-12-25", "expected": false },
+    { "name": "anual, otro año", "repeat": "anual", "date": "2020-02-14", "on": "2027-02-14", "expected": true },
+    { "name": "anual, otro día", "repeat": "anual", "date": "2020-02-14", "on": "2027-02-15", "expected": false },
+    { "name": "anual, antes del primer año", "repeat": "anual", "date": "2027-02-14", "on": "2026-02-14", "expected": false },
+    { "name": "29 de febrero en bisiesto", "repeat": "anual", "date": "2024-02-29", "on": "2028-02-29", "expected": true },
+    { "name": "29 de febrero en bisiesto, no el 28", "repeat": "anual", "date": "2024-02-29", "on": "2028-02-28", "expected": false },
+    { "name": "29 de febrero en año común, el 28", "repeat": "anual", "date": "2024-02-29", "on": "2027-02-28", "expected": true },
+    { "name": "29 de febrero en año común, no el 1", "repeat": "anual", "date": "2024-02-29", "on": "2027-03-01", "expected": false }
+  ]
+}

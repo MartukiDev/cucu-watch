@@ -5,7 +5,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
+#include "alarm.h"
 #include "https.h"
 #include "messages.h"
 #include "net.h"
@@ -26,6 +28,7 @@ constexpr uint32_t WEATHER_EVERY_MS = 20UL * 60 * 1000;
 constexpr uint32_t WEATHER_RETRY_MIN_MS = 60UL * 1000;
 constexpr uint32_t WEATHER_RETRY_MAX_MS = 15UL * 60 * 1000;
 constexpr uint32_t POLL_GAP_MS = 1000;
+constexpr uint32_t POLL_RETRY_MIN_MS = 2000;
 constexpr uint32_t POLL_RETRY_MAX_MS = 60UL * 1000;
 
 // Valores iniciales; en la fase 5 vendrán de la web.
@@ -89,19 +92,40 @@ void updateWeather() {
   last = millis();
 }
 
-// ---------- Mensajes ----------
+// ---------- Supabase ----------
+
+constexpr int MAX_WAIT_S = 50;
+constexpr int RINGING_WAIT_S = 3;    // para avisar pronto cuando deja de sonar
+constexpr int ALARM_MARGIN_S = 3;    // la espera termina antes de la próxima alarma
+constexpr int WEATHER_MARGIN_S = 30;  // pedir el clima ocupa la tarea varios segundos
+const https::Session::Headers DEVICE = {{"x-device-id", DEVICE_ID}, {"x-device-token", DEVICE_TOKEN}};
+
+String alarmEvent;           // id de la alarma informada y aún no cerrada
+uint32_t eventSerial = 0;    // a qué alarma corresponde
+uint32_t reportedSerial = 0;
 
 bool configured() { return SUPABASE_HOST[0] != '\0'; }
 
-bool poll(https::Session& supabase) {
-  const https::Session::Headers device = {{"x-device-id", DEVICE_ID}, {"x-device-token", DEVICE_TOKEN}};
-  const String path = String("/functions/v1/pull?wait=50&messages=") + (messages::isFull() ? "0" : "1");
-  const https::Response response = supabase.get(path, 60000, device);
-  JsonDocument doc;
-  if (response.status != 200 || deserializeJson(doc, response.body)) return false;
+// Informa a la web que una alarma empezó o dejó de sonar. false: reintentar.
+bool reportAlarm(https::Session& supabase, const alarm_clock::Snapshot& alarm) {
+  constexpr const char* PATH = "/functions/v1/alarm";
+  if (!alarmEvent.isEmpty() && (!alarm.ringing() || alarm.serial != eventSerial)) {
+    if (supabase.post(PATH, "{\"ended\":\"" + alarmEvent + "\"}", 10000, DEVICE).status <= 0) return false;
+    alarmEvent = "";
+  }
+  if (alarm.ringing() && alarm.serial != reportedSerial) {
+    const String body = String("{\"reminder_id\":\"") + alarm.reminderId.c_str() + "\",\"occurrence\":\"" +
+                        alarm.occurrence.c_str() + "\"}";
+    const https::Response response = supabase.post(PATH, body, 10000, DEVICE);
+    if (response.status <= 0) return false;
+    reportedSerial = eventSerial = alarm.serial;
+    JsonDocument doc;
+    if (response.status == 200 && !deserializeJson(doc, response.body)) alarmEvent = doc["id"] | "";
+  }
+  return true;
+}
 
-  const JsonObjectConst message = doc["message"];
-  if (message.isNull()) return true;
+bool receiveMessage(https::Session& supabase, JsonObjectConst message) {
   const char* id = message["id"] | "";
   const std::string text = message["text"] | "";
   const messages::Received result = messages::receive(id, cucu::toLcd(text));
@@ -112,24 +136,69 @@ bool poll(https::Session& supabase) {
   if (result == messages::Received::Full) return true;
   Serial.println(result == messages::Received::Stored ? "Mensaje guardado" : "Mensaje repetido");
   // Si este ACK se pierde, el servidor lo repite y se descarta como duplicado.
-  return supabase.post("/functions/v1/ack", String("{\"message_id\":\"") + id + "\"}", 15000, device).status == 200;
+  return supabase.post("/functions/v1/ack", String("{\"message_id\":\"") + id + "\"}", 15000, DEVICE).status == 200;
+}
+
+void receiveReminders(JsonObjectConst sync) {
+  std::vector<cucu::Reminder> reminders;
+  for (JsonObjectConst item : sync["reminders"].as<JsonArrayConst>()) {
+    cucu::Reminder r;
+    r.id = item["id"] | "";
+    r.text = cucu::toLcd(item["text"] | "");
+    int hour = 0, minute = 0;
+    if (!cucu::parseDate(item["date"] | "", r.date) || !cucu::parseRepeat(item["repeat"] | "", r.repeat) ||
+        sscanf(item["time"] | "", "%2d:%2d", &hour, &minute) != 2) {
+      Serial.println("Recordatorio ilegible, se omite");
+      continue;
+    }
+    r.hour = hour;
+    r.minute = minute;
+    r.weekdays = item["weekdays"] | 0;
+    r.since = item["since"] | 0u;
+    reminders.push_back(std::move(r));
+  }
+  alarm_clock::sync(std::move(reminders), sync["version"] | 0u);
+}
+
+bool poll(https::Session& supabase, int waitSeconds) {
+  const String path = String("/functions/v1/pull?wait=") + waitSeconds + "&v=" + alarm_clock::version() +
+                      "&messages=" + (messages::isFull() ? "0" : "1");
+  const https::Response response = supabase.get(path, (waitSeconds + 10) * 1000, DEVICE);
+  JsonDocument doc;
+  if (response.status != 200 || deserializeJson(doc, response.body)) return false;
+
+  if (!alarmEvent.isEmpty() && alarmEvent == (doc["stop"] | "") && alarm_clock::snapshot().serial == eventSerial)
+    alarm_clock::silence();
+  if (doc["sync"].is<JsonObjectConst>()) receiveReminders(doc["sync"]);
+  if (doc["message"].is<JsonObjectConst>()) return receiveMessage(supabase, doc["message"]);
+  return true;
 }
 
 void run(void*) {
   static https::Session supabase(SUPABASE_HOST);
-  uint32_t retry = 2000;
+  uint32_t retry = POLL_RETRY_MIN_MS;
   for (;;) {
     const net::Status status = net::status();
     if (!status.connected || !status.timeSynced) {  // los certificados necesitan la hora
       vTaskDelay(pdMS_TO_TICKS(500));
       continue;
     }
-    updateWeather();
+    const alarm_clock::Snapshot alarm = alarm_clock::snapshot();
+    const int next = alarm_clock::secondsToNext(MAX_WAIT_S + ALARM_MARGIN_S);
+    if (!alarm.ringing() && next > WEATHER_MARGIN_S) updateWeather();
     if (!configured()) {
       vTaskDelay(pdMS_TO_TICKS(1000));
-    } else if (poll(supabase)) {
-      retry = 2000;
-      vTaskDelay(pdMS_TO_TICKS(POLL_GAP_MS));
+      continue;
+    }
+    bool ok = reportAlarm(supabase, alarm);
+    if (ok && !alarm.ringing() && next <= ALARM_MARGIN_S) {  // por sonar: deja libre la conexión
+      vTaskDelay(pdMS_TO_TICKS(100));
+      continue;
+    }
+    ok = ok && poll(supabase, alarm.ringing() ? RINGING_WAIT_S : next - ALARM_MARGIN_S);
+    if (ok) {
+      retry = POLL_RETRY_MIN_MS;
+      vTaskDelay(pdMS_TO_TICKS(alarm.ringing() ? 50 : POLL_GAP_MS));
     } else {
       vTaskDelay(pdMS_TO_TICKS(retry));
       retry = std::min(retry * 2, POLL_RETRY_MAX_MS);

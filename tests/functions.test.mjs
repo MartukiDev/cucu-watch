@@ -72,6 +72,42 @@ test("un mensaje enviado durante la espera llega en pocos segundos", async () =>
   await ack(id);
 });
 
+test("sincroniza recordatorios, avisa la alarma y entrega la orden de apagar", async () => {
+  const post = async (body) => {
+    const r = await fetch(`${url}/functions/v1/alarm`, { method: "POST", headers: device, body: JSON.stringify(body) });
+    return { status: r.status, body: await r.json() };
+  };
+  const { sync: before } = (await pull("wait=0&v=0")).body;
+  const waiting = pull(`wait=15&v=${before.version}`);
+  const { data: reminder, error } = await emisor.from("reminders")
+    .insert({ device_id: "cucu-001", text: "agua", local_date: "2099-01-01", local_time: "09:00" }).select("id").single();
+  assert.ifError(error);
+  const { sync } = (await waiting).body;
+  assert.ok(sync.version > before.version);
+  assert.equal(sync.reminders.find((r) => r.id === reminder.id).time, "09:00");
+
+  const start = { reminder_id: reminder.id, occurrence: "2099-01-01T09:00" };
+  const { id } = (await post(start)).body;
+  assert.equal((await post(start)).body.id, id, "repetir el aviso no duplica la alarma");
+  const { data: [current] } = await emisor.rpc("current_alarm");
+  assert.equal(current.id, id);
+  assert.equal(current.text, "agua");
+
+  const started = Date.now();
+  const stopping = pull(`wait=15&v=${sync.version}`);
+  await new Promise((r) => setTimeout(r, 500));
+  assert.equal((await emisor.rpc("stop_alarm", { alarm_id: id })).data, true);
+  assert.equal((await stopping).body.stop, id);
+  assert.ok(Date.now() - started < 3000, "la orden llega en menos de 3 s");
+  assert.equal((await post({ ended: id })).status, 200);
+  assert.deepEqual((await emisor.rpc("current_alarm")).data, []);
+  assert.deepEqual((await pull(`wait=0&v=${sync.version}`)).body, {});
+
+  assert.equal((await post({ reminder_id: "x", occurrence: "ayer" })).status, 400);
+  assert.equal((await post({ ...start, reminder_id: "00000000-0000-0000-0000-000000000000" })).status, 404);
+  await emisor.from("reminders").delete().eq("id", reminder.id);
+});
+
 test("pull actualiza la última conexión", async () => {
   const { data } = await emisor.from("devices").select("last_seen").single();
   assert.ok(Date.now() - new Date(data.last_seen) < 60000);

@@ -1,13 +1,11 @@
 // POST /ack {"message_id": "..."}
 // El dispositivo ya guardó el mensaje. Repetir el ACK no tiene efecto y también responde 200.
-import { db, json, serveDevice } from "../_shared/device.ts";
-
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+import { db, isUuid, json, serveDevice } from "../_shared/device.ts";
 
 serveDevice("POST", async (req, deviceId) => {
   const body = await req.json().catch(() => null);
   const id = body?.message_id;
-  if (typeof id !== "string" || !UUID.test(id)) return json({ error: "message_id inválido" }, 400);
+  if (!isUuid(id)) return json({ error: "message_id inválido" }, 400);
 
   const updated = await db.from("messages")
     .update({ status: "entregado", delivered_at: new Date().toISOString() })
