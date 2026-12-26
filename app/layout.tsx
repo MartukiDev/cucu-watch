@@ -15,6 +15,8 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: { default: "Cucú", template: "%s · Cucú" },
   description: "Mensajes y recordatorios para el reloj",
+  openGraph: { title: "Cucú", description: "Mensajes y recordatorios para el reloj", siteName: "Cucú", locale: "es_CL", type: "website" },
+  twitter: { card: "summary_large_image" },
   robots: { index: false },
 };
 
