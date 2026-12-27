@@ -9,10 +9,7 @@ namespace {
 
 constexpr uint8_t CHANNEL = 0;
 
-struct Note {
-  uint16_t hz;  // 0: silencio
-  uint16_t ms;
-};
+using cucu::Note;
 
 // "Cu-cú, cu-cú" y un remate ascendente.
 constexpr Note MESSAGE[] = {{784, 180}, {0, 40}, {659, 320}, {0, 160}, {784, 180}, {0, 40},
@@ -34,6 +31,11 @@ constexpr Note CELEBRATION[] = {
     {1760, 150}, {0, 30}, {1976, 150}, {0, 30}, {2093, 900}};
 
 QueueHandle_t requests;
+SemaphoreHandle_t mutex;  // protege custom y customRepeat
+std::vector<Note> custom;
+bool customRepeat = false;
+constexpr uint32_t GAP_MS = 20;           // separa dos notas iguales; igual que lib/melody.ts
+constexpr uint32_t REPEAT_GAP_MS = 700;
 
 // Espera la duración de la nota; true si llegó otra orden.
 bool interrupted(uint32_t ms) {
@@ -51,6 +53,21 @@ bool playNotes(const Note (&notes)[N]) {
   return true;
 }
 
+void playCustom() {
+  xSemaphoreTake(mutex, portMAX_DELAY);
+  const std::vector<Note> notes = custom;
+  const bool repeat = customRepeat;
+  xSemaphoreGive(mutex);
+  do {
+    for (const Note& note : notes) {
+      ledcWriteTone(CHANNEL, note.hz);
+      if (interrupted(note.ms > GAP_MS ? note.ms - GAP_MS : note.ms)) return;
+      ledcWriteTone(CHANNEL, 0);
+      if (interrupted(GAP_MS)) return;
+    }
+  } while (repeat && !interrupted(REPEAT_GAP_MS));
+}
+
 void run(void*) {
   for (;;) {
     Melody melody;
@@ -58,7 +75,9 @@ void run(void*) {
     if (melody == Melody::Message) playNotes(MESSAGE);
     if (melody == Melody::Pomodoro) playNotes(POMODORO);
     if (melody == Melody::Celebration) playNotes(CELEBRATION);
+    if (melody == Melody::AlarmOnce) playNotes(ALARM);
     if (melody == Melody::Alarm) while (playNotes(ALARM)) {}
+    if (melody == Melody::Custom) playCustom();
     ledcWriteTone(CHANNEL, 0);
   }
 }
@@ -69,10 +88,20 @@ void begin() {
   ledcSetup(CHANNEL, 1000, 10);
   ledcAttachPin(PIN_BUZZER, CHANNEL);
   ledcWrite(CHANNEL, 0);
+  mutex = xSemaphoreCreateMutex();
   requests = xQueueCreate(1, sizeof(Melody));
   xTaskCreatePinnedToCore(run, "sonido", 3072, nullptr, 2, nullptr, 1);
 }
 
 void play(Melody melody) { xQueueOverwrite(requests, &melody); }
+
+void play(std::vector<Note> notes, bool repeat, Melody original) {
+  if (notes.empty()) return play(original);
+  xSemaphoreTake(mutex, portMAX_DELAY);
+  custom = std::move(notes);
+  customRepeat = repeat;
+  xSemaphoreGive(mutex);
+  play(Melody::Custom);
+}
 
 }  // namespace sound

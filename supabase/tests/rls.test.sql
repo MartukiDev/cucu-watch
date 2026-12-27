@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(71);
+select plan(83);
 
 create function pg_temp.login(uid text) returns void language plpgsql as $$
 begin
@@ -20,6 +20,7 @@ delete from public.alarm_events;
 delete from public.reminders;
 delete from public.messages;
 delete from public.countdowns;
+delete from public.melodies;
 
 insert into public.reminders (id, device_id, created_by, text, local_date, local_time, shared) values
   ('a0000000-0000-0000-0000-000000000001', 'cucu-001', :'duena', 'privado', '2099-01-01', '09:00', false),
@@ -85,6 +86,14 @@ select throws_ok($$update public.device_settings set replies = array[' ']$$, '23
 select throws_ok($$update public.device_settings set replies = array_fill('a'::text, array[9])$$, '23514', null,
   'no hay más de 8 respuestas');
 select throws_ok($$update public.messages set reply = 'x'$$, '42501', null, 'emisor: no inventa respuestas');
+select lives_ok($$insert into public.melodies (device_id, name, rtttl, notes)
+  values ('cucu-001', 'Una', 'x:d=4:a', '{880,500,0,100}')$$, 'emisor: crea una melodía');
+select throws_ok($$insert into public.melodies (device_id, name, rtttl, notes)
+  values ('cucu-001', 'x', 'x', '{880}')$$, '23514', null, 'una melodía con notas incompletas se rechaza');
+select throws_ok($$insert into public.melodies (device_id, name, rtttl, notes)
+  values ('cucu-001', 'x', 'x', '{20,500}')$$, '23514', null, 'una nota fuera de rango se rechaza');
+select throws_ok($$insert into public.melodies (device_id, name, rtttl, notes)
+  values ('cucu-001', 'x', 'x', '{880,15000,880,15000,880,10}')$$, '23514', null, 'una melodía de más de 30 s se rechaza');
 
 -- ---------- Dueña ----------
 select pg_temp.login(:'duena');
@@ -126,13 +135,20 @@ select throws_ok($$insert into public.countdowns (device_id, name, target_date)
   values ('cucu-001', repeat('a', 41), '2099-01-01')$$, '23514', null, 'un nombre de más de 40 letras se rechaza');
 select lives_ok($$update public.device_settings set replies = '{}'$$, 'dueña: puede dejar la lista de respuestas vacía');
 select throws_ok($$update public.messages set reply = 'x'$$, '42501', null, 'dueña: solo responde desde el reloj');
+select is(pg_temp.affected($$update public.melodies set name = 'Dos'$$), 1::bigint, 'dueña: edita una melodía del emisor');
+select lives_ok($$update public.reminders set melody_id = (select id from public.melodies)
+  where id = 'a0000000-0000-0000-0000-000000000001'$$, 'dueña: elige la melodía de una alarma');
+select lives_ok($$update public.device_settings set message_melody = (select id from public.melodies)$$,
+  'dueña: elige la melodía de los mensajes');
+select throws_ok($$insert into public.melodies (device_id, name, rtttl, notes)
+  select 'cucu-001', 'x', 'x', '{880,500}' from generate_series(1, 10)$$, '23514', null, 'no hay más de 10 melodías');
 
 -- ---------- Cuenta autenticada sin perfil ----------
 select pg_temp.login(:'intruso');
 select is((select count(*) from public.reminders) + (select count(*) from public.messages)
   + (select count(*) from public.profiles) + (select count(*) from public.device_settings)
   + (select count(id) from public.devices) + (select count(id) from public.alarm_events)
-  + (select count(*) from public.countdowns),
+  + (select count(*) from public.countdowns) + (select count(*) from public.melodies),
   0::bigint, 'sin perfil: no ve nada');
 select is_empty('select * from public.current_alarm()', 'sin perfil: no ve alarmas');
 select throws_ok('select public.set_display(false)', '42501', null, 'sin perfil: no cambia la pantalla');
@@ -142,6 +158,8 @@ select throws_ok($$insert into public.reminders (device_id, local_date, local_ti
   values ('cucu-001', '2099-01-01', '09:00')$$, null, null, 'sin perfil: no crea recordatorios');
 select throws_ok($$insert into public.countdowns (device_id, name, target_date)
   values ('cucu-001', 'x', '2099-01-01')$$, null, null, 'sin perfil: no crea cuentas regresivas');
+select throws_ok($$insert into public.melodies (device_id, name, rtttl, notes)
+  values ('cucu-001', 'x', 'x', '{880,500}')$$, null, null, 'sin perfil: no crea melodías');
 
 -- ---------- Sin sesión y sincronización ----------
 reset role;
@@ -162,6 +180,9 @@ select is((select j #> '{sync,countdowns}' from poll),
   '[{"name":"Viaje al sur","date":"2099-01-10","time":"09:00"},{"name":"Navidad","date":"2099-12-25","time":"09:00"}]'::jsonb,
   'sincroniza las cuentas vigentes, de la más próxima a la más lejana');
 select is((select j #> '{sync,settings,replies}' from poll), '[]'::jsonb, 'sincroniza las respuestas');
+select is((select j #>> '{sync,melodies,0,notes}' from poll), '880,500,0,100', 'sincroniza las melodías');
+select ok((select j #> '{sync,settings,message_melody}' = j #> '{sync,melodies,0,id}' from poll),
+  'sincroniza la melodía de los mensajes');
 select ok((select j::text !~ 'vencido|pausado' from poll), 'no sincroniza vencidos ni pausados');
 select is((select j ->> 'stop' from poll), 'b0000000-0000-0000-0000-000000000001', 'entrega la orden de apagar');
 select is((select public.device_poll('cucu-001', sync_version, true) -> 'sync' from public.devices), null,
@@ -171,6 +192,10 @@ update public.reminders set paused = true where id = 'a0000000-0000-0000-0000-00
 select is((select sync_version from public.devices), (select v + 1 from antes), 'editar un recordatorio sube la versión');
 delete from public.countdowns where name = 'Navidad';
 select is((select sync_version from public.devices), (select v + 2 from antes), 'borrar una cuenta sube la versión');
+delete from public.melodies;
+select is((select count(*) from public.reminders where melody_id is not null)
+  + (select count(*) from public.device_settings where message_melody is not null), 0::bigint,
+  'borrar una melodía deja la original en su lugar');
 select is((select count(*) from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and not relrowsecurity),
   0::bigint, 'todas las tablas públicas tienen RLS');
 

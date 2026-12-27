@@ -2,7 +2,7 @@
 //   {"reminder_id": "...", "occurrence": "2026-12-26T09:00"}  empezó a sonar -> {"id": "..."}
 //   {"ended": "<id>"}                                         dejó de sonar  -> {"ok": true}
 //   {"create": {"id", "date", "time", "repeat"}}              alarma puesta en el reloj -> {"ok": true}
-//   {"update": {"id", "paused", "date"?}}                    prendida o apagada en el reloj -> {"ok": true}
+//   {"update": {"id", "paused", "date"?, "melody"?}}         prendida, apagada o con otra melodía en el reloj -> {"ok": true}
 //   {"delete": "<id>"}                                        borrada en el reloj -> {"ok": true}
 // Todas se pueden repetir sin efecto.
 import { db, isUuid, json, serveDevice } from "../_shared/device.ts";
@@ -31,16 +31,20 @@ async function createAlarm(deviceId: string, alarm: Record<string, unknown>): Pr
 
 // date: al prender una de una sola vez que ya pasó, el reloj la mueve a su próximo horario.
 async function updateAlarm(deviceId: string, alarm: Record<string, unknown>): Promise<Response> {
-  const { id, paused, date } = alarm;
+  const { id, paused, date, melody } = alarm;
   if (!isUuid(id) || typeof paused !== "boolean" ||
+    (melody !== undefined && melody !== null && !isUuid(melody)) ||
     (date !== undefined && (typeof date !== "string" || !DATE.test(date)))) {
     return json({ error: "Alarma inválida" }, 400);
   }
-  const { data, error } = await db.from("reminders").update({ paused, ...(date ? { local_date: date } : {}) })
-    .eq("id", id).eq("device_id", deviceId).select("id");
+  const update = (melody_id: unknown) =>
+    db.from("reminders").update({ paused, ...(date ? { local_date: date } : {}), ...(melody_id !== undefined ? { melody_id } : {}) })
+      .eq("id", id).eq("device_id", deviceId).select("id");
+  let { data, error } = await update(melody);
+  if (error?.code === "23503") ({ data, error } = await update(null)); // borraron la melodía: suena la original
   if (error?.code === "23514") return json({ error: error.message }, 409);
   if (error) throw error;
-  return data.length ? json({ ok: true }) : json({ error: "Alarma no encontrada" }, 404);
+  return data?.length ? json({ ok: true }) : json({ error: "Alarma no encontrada" }, 404);
 }
 
 serveDevice("POST", async (req, deviceId) => {

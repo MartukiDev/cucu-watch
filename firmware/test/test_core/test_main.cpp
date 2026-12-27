@@ -10,6 +10,7 @@
 #include "countdown.h"
 #include "knob.h"
 #include "lists.h"
+#include "melody.h"
 #include "lcd_text.h"
 #include "night.h"
 #include "pages.h"
@@ -315,6 +316,7 @@ void test_reminder_storage() {
     r.text = std::string(60, 'x');
     r.weekdays = 31;
     r.since = 4000000000u;
+    if (i % 2) r.melody = 0xdeadbeef;
     many.push_back(r);
   }
   const std::string bytes = serialize(many, 70000);
@@ -326,6 +328,8 @@ void test_reminder_storage() {
   TEST_ASSERT_EQUAL(50, loaded.size());
   EQ(many[49].text.c_str(), loaded[49].text);
   TEST_ASSERT_EQUAL(4000000000u, loaded[49].since);
+  TEST_ASSERT_EQUAL_UINT32(0xdeadbeef, loaded[49].melody);
+  TEST_ASSERT_EQUAL(0, loaded[48].melody);
   TEST_ASSERT_EQUAL(2026, loaded[49].date.year);
   TEST_ASSERT_FALSE(deserialize(bytes.substr(0, 100), loaded, version));
   TEST_ASSERT_FALSE(deserialize("", loaded, version));
@@ -680,6 +684,23 @@ void test_countdown_storage() {
   EQ("Respondido \x07        ", messageScreen(paginate("hola"), 0, false, true).row(0));
 }
 
+void test_melodies() {
+  const std::vector<Note> notes = parseNotes("880,500,0,100");
+  TEST_ASSERT_EQUAL(2, notes.size());
+  TEST_ASSERT_EQUAL(880, notes[0].hz);
+  TEST_ASSERT_EQUAL(100, notes[1].ms);
+  for (const char* bad : {"", "880", "880,", "880,x", "880;500", "880,500,", "-1,500", "880,0", "880,99999"})
+    TEST_ASSERT_EQUAL_MESSAGE(0, parseNotes(bad).size(), bad);
+  const std::string id = "deadbeef-0000-4000-8000-000000000000";
+  TEST_ASSERT_EQUAL_UINT32(0xdeadbeef, melodyKey(id));
+  TEST_ASSERT_EQUAL(0, melodyKey(""));
+  const std::vector<Melody> read = parseMelodies("basura\n" + serialize({{id, toLcd("Año | feliz"), notes}}));
+  TEST_ASSERT_EQUAL(1, read.size());
+  EQ(id.c_str(), read[0].id);
+  EQ(toLcd("Año | feliz").c_str(), read[0].name);
+  TEST_ASSERT_EQUAL(500, read[0].notes[0].ms);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_text);
@@ -718,6 +739,7 @@ int main() {
   RUN_TEST(test_rotation_countdowns);
   RUN_TEST(test_shared_countdown_cases);
   RUN_TEST(test_countdown_storage);
+  RUN_TEST(test_melodies);
   RUN_TEST(test_wifi_first_boot);
   RUN_TEST(test_wifi_slow_router);
   RUN_TEST(test_wifi_drop_and_portal_use);

@@ -10,6 +10,7 @@
 #include "extras.h"
 #include "knob.h"
 #include "lists.h"
+#include "melodies.h"
 #include "messages.h"
 #include "notice.h"
 #include "pages.h"
@@ -21,13 +22,13 @@ namespace menu {
 namespace {
 
 enum class Page : uint8_t {
-  Closed, Main, Alarms, AlarmOptions, ConfirmDelete, NewAlarm, Messages, Reply, Pomodoro, PomodoroMinutes, Config, NightTime, Info
+  Closed, Main, Alarms, AlarmOptions, ConfirmDelete, NewAlarm, Messages, Reply, Pomodoro, PomodoroMinutes, Config, NightTime, Info, Melodies
 };
 Page page = Page::Closed;
 int selected = 0;
 
 enum MainRow { ALARMS, MESSAGES, POMODORO, CONFIG, EXIT, MAIN_ROWS };
-enum ConfigRow { DISPLAY_ON, NIGHT_OFF, NIGHT_START, NIGHT_END, SOUND, INFO, CONFIG_BACK, CONFIG_ROWS };
+enum ConfigRow { DISPLAY_ON, NIGHT_OFF, NIGHT_START, NIGHT_END, SOUND, MELODY, INFO, CONFIG_BACK, CONFIG_ROWS };
 
 std::vector<cucu::Reminder> alarms;  // copia de lo que se está listando
 cucu::Reminder alarm;        // la elegida en AlarmOptions
@@ -42,6 +43,8 @@ uint32_t textSince = 0;
 std::vector<std::string> replies;  // Reply
 int replyTo = 0;                   // qué mensaje, del más nuevo (0) al más antiguo
 bool replyFromMenu = false;
+std::vector<melodies::Entry> tunes;  // Melodies
+bool tuneForAlarm = false;           // para `alarm`, o para los mensajes
 
 void go(Page next, int row = 0) {
   page = next;
@@ -69,10 +72,11 @@ std::string hourText(time_t utc) {
   return text;
 }
 
-enum class Option : uint8_t { Toggle, CancelSnooze, Delete, Back };
+enum class Option : uint8_t { Toggle, Melody, CancelSnooze, Delete, Back };
 std::vector<Option> alarmOptions() {
-  if (alarm_clock::snoozedUntil(alarm.id)) return {Option::Toggle, Option::CancelSnooze, Option::Delete, Option::Back};
-  return {Option::Toggle, Option::Delete, Option::Back};
+  if (alarm_clock::snoozedUntil(alarm.id))
+    return {Option::Toggle, Option::Melody, Option::CancelSnooze, Option::Delete, Option::Back};
+  return {Option::Toggle, Option::Melody, Option::Delete, Option::Back};
 }
 
 // En curso: lo que se elige girando.
@@ -84,6 +88,41 @@ void loadMessage() {
   message = messages::shown(selected);
   text = cucu::paginate(message.text);
   textSince = millis();
+}
+
+void openMelodies(bool forAlarm) {
+  tuneForAlarm = forAlarm;
+  tunes = melodies::list();
+  const uint32_t current = forAlarm ? alarm.melody : settings::get().messageMelody;
+  int row = 0;
+  for (size_t i = 0; i < tunes.size(); ++i)
+    if (tunes[i].key == current) row = i;
+  go(Page::Melodies, row);
+}
+
+// Al girar se escucha la elegida.
+void previewMelody() {
+  sound::play(melodies::notesOf(tunes[selected].key), false, tuneForAlarm ? sound::Melody::AlarmOnce : sound::Melody::Message);
+}
+void stopPreview() {
+  if (!alarm_clock::snapshot().ringing()) sound::play(sound::Melody::None);  // no calla una alarma
+}
+
+void saveMelody() {
+  const uint32_t key = tunes[selected].key;
+  if (tuneForAlarm) {
+    alarm.melody = key;
+    if (!alarm_clock::change(alarm)) {
+      loadAlarms();
+      go(Page::Alarms);
+      return notice::show("Ya no existe", "La borraron en web");
+    }
+  } else {
+    cucu::Settings next = settings::get();
+    next.messageMelody = key;
+    settings::change(next, settings::MESSAGE_MELODY);
+  }
+  back();
 }
 
 void backToMessage() {
@@ -117,6 +156,7 @@ int rowCount() {
     case Page::Pomodoro: return pomodoro.active() ? 3 : POMODORO_ROWS;
     case Page::Messages: return messages::shownCount() + 1;
     case Page::Reply: return replies.size() + 1;  // No responder...
+    case Page::Melodies: return tunes.size();
     case Page::Config: return CONFIG_ROWS;
     default: return 1;
   }
@@ -173,6 +213,7 @@ void pressAlarmOption() {
       go(Page::Alarms);
       return notice::show("Ya no existe", "La borraron en web");
     }
+    case Option::Melody: return openMelodies(true);
     case Option::CancelSnooze:
       alarm_clock::cancelSnooze(alarm.id);
       return go(Page::AlarmOptions);
@@ -224,6 +265,7 @@ void pressConfig() {
       return go(Page::NightTime);
     }
     case SOUND: return settings::setSilent(!settings::silent());
+    case MELODY: return openMelodies(false);
     case INFO: return go(Page::Info);
     default: return back();
   }
@@ -255,7 +297,10 @@ cucu::Frame infoScreen(const net::Status& status) {
 }  // namespace
 
 void open() { go(Page::Main); }
-void close() { go(Page::Closed); }
+void close() {
+  if (page == Page::Melodies) stopPreview();
+  go(Page::Closed);
+}
 bool isOpen() { return page != Page::Closed; }
 bool offerReply() { return openReply(0, false); }
 
@@ -265,7 +310,9 @@ void turn(int clicks, bool fast) {
     minutes = std::min(std::max(minutes + clicks * (fast ? 5 : 1), 1), 90);
     return;
   }
+  const int before = selected;
   selected = std::min(std::max(selected + clicks, 0), rowCount() - 1);
+  if (page == Page::Melodies && selected != before) previewMelody();
   if (page == Page::Messages) loadMessage();
 }
 
@@ -319,6 +366,7 @@ void press() {
       if (!message.reply.empty()) return notice::show("Ya respondiste", message.reply);
       return message.canReply ? notice::show("Sin respuestas", "Agrégalas en la web") : notice::show("Mensaje antiguo", "No se puede responder");
     case Page::Reply: return pressReply();
+    case Page::Melodies: return saveMelody();
     case Page::Config: return pressConfig();
     case Page::Info: return back();
   }
@@ -341,6 +389,9 @@ void back() {
     case Page::NewAlarm: return go(Page::Alarms);
     case Page::NightTime: return go(Page::Config, editingStart ? NIGHT_START : NIGHT_END);
     case Page::Info: return go(Page::Config, INFO);
+    case Page::Melodies:
+      stopPreview();
+      return tuneForAlarm ? go(Page::AlarmOptions, 1) : go(Page::Config, MELODY);
   }
 }
 
@@ -362,6 +413,11 @@ cucu::Frame screen(const net::Status& status) {
       for (const std::string& reply : replies) rows.push_back({reply, "", ""});
       return cucu::listScreen("¿Responder?", rows, selected);
     }
+    case Page::Melodies: {
+      std::vector<cucu::Row> rows;
+      for (const melodies::Entry& tune : tunes) rows.push_back({"", "", tune.name});
+      return cucu::listScreen("Melodía", rows, selected);
+    }
     case Page::Alarms: {
       const time_t now = time(nullptr);
       std::vector<cucu::Row> rows = {{"Nueva alarma", "", ""}};
@@ -374,6 +430,7 @@ cucu::Frame screen(const net::Status& status) {
       std::vector<cucu::Row> rows;
       for (Option option : alarmOptions()) {
         if (option == Option::Toggle) rows.push_back({"Prendida", row.value, ""});
+        if (option == Option::Melody) rows.push_back({"Melodía: ", "", melodies::nameOf(alarm.melody)});
         if (option == Option::CancelSnooze)
           rows.push_back({"Cancelar las " + hourText(alarm_clock::snoozedUntil(alarm.id)), "", ""});
         if (option == Option::Delete) rows.push_back({"Borrar", "", ""});
@@ -409,6 +466,7 @@ cucu::Frame screen(const net::Status& status) {
                                {"Noche desde", clockText(s.nightStart), ""},
                                {"Noche hasta", clockText(s.nightEnd), ""},
                                {"Sonido mensajes", yesNo(!settings::silent()), ""},
+                               {"Melodía: ", "", melodies::nameOf(s.messageMelody)},
                                {"Información", "", ""},
                                {"Volver", "", ""}},
                               selected);

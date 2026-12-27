@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { startTransition, useActionState, useState } from "react";
 import { LcdPreview } from "@/components/lcd-preview";
+import { MelodySelect } from "@/components/melodies/melody-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { KINDS, type Kind } from "@/lib/kinds";
+import type { Melody } from "@/lib/melody";
 import { REMINDER_MAX, WEEKDAYS, type Reminder, type Repeat } from "@/lib/reminders";
 import { saveReminder, type SaveState } from "./actions";
 
@@ -20,9 +22,9 @@ const REPEAT_OPTIONS: { value: Repeat; label: string }[] = [
 const option =
   "flex h-12 cursor-pointer items-center justify-center rounded-lg border text-base has-checked:border-primary has-checked:bg-primary has-checked:text-primary-foreground has-focus-visible:ring-3 has-focus-visible:ring-ring/50";
 
-type Props = { kind: Kind; reminder?: Reminder; today: string; canShare: boolean };
+type Props = { kind: Kind; reminder?: Reminder; today: string; canShare: boolean; melodies: Melody[] };
 
-export function ReminderForm({ kind, reminder, today, canShare }: Props) {
+export function ReminderForm({ kind, reminder, today, canShare, melodies }: Props) {
   const [state, action, pending] = useActionState<SaveState, FormData>(saveReminder.bind(null, kind, reminder?.id ?? null), {});
   // Controlados, para que un error no borre lo escrito.
   const [text, setText] = useState(reminder?.text ?? "");
@@ -30,6 +32,7 @@ export function ReminderForm({ kind, reminder, today, canShare }: Props) {
   const [date, setDate] = useState(reminder?.local_date ?? today);
   const [repeat, setRepeat] = useState<Repeat>(reminder?.repeat ?? "una_vez");
   const [weekdays, setWeekdays] = useState(reminder?.weekdays ?? 0);
+  const [melody, setMelody] = useState(reminder?.melody_id ?? "");
   const [shared, setShared] = useState(reminder?.shared ?? false);
 
   return (
@@ -91,6 +94,11 @@ export function ReminderForm({ kind, reminder, today, canShare }: Props) {
           </div>
         </fieldset>
       )}
+
+      <div className="grid gap-2">
+        <Label htmlFor="melody">Melodía</Label>
+        <MelodySelect id="melody" name="melody" melodies={melodies} value={melody} onChange={setMelody} />
+      </div>
 
       {canShare && (
         <div className="flex items-center justify-between gap-6">

@@ -40,7 +40,7 @@ std::vector<cucu::Reminder> pendingUpload();
 void uploaded(const std::string& id);
 
 std::vector<cucu::Reminder> list();  // también las pausadas
-// Prendidas o apagadas en el reloj: paused, y la fecha si era de una sola vez.
+// Cambiadas en el reloj: paused, melody, y la fecha si era de una sola vez.
 bool change(const cucu::Reminder& reminder);  // false: ya no existe
 bool remove(const cucu::Reminder& reminder);
 std::vector<cucu::Reminder> changesToUpload();

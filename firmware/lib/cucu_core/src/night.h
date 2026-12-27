@@ -15,7 +15,11 @@ struct Settings {
   bool nightDisplayOff = false;
   bool displayOn = true;     // false: apagada a mano
   uint32_t displayOnAt = 0;  // última vez que la encendieron a mano (UTC)
+  // Ocupa lo que antes era relleno: el tamaño no cambió. Un valor desconocido equivale a la original.
+  uint32_t messageMelody = 0;
 };
+
+static_assert(sizeof(Settings) == 80, "cambia la clave de NVS en settings.cpp");
 
 inline bool isNight(const Settings& s, int minuteOfDay) {
   if (s.nightStart == s.nightEnd) return false;

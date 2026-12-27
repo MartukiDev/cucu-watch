@@ -11,9 +11,10 @@ export type Reminder = {
   weekdays: number | null; // lunes = 1 ... domingo = 64
   paused: boolean;
   shared: boolean;
+  melody_id: string | null;
 };
 
-export const REMINDER_COLUMNS = "id, created_by, text, local_date, local_time, repeat, weekdays, paused, shared";
+export const REMINDER_COLUMNS = "id, created_by, text, local_date, local_time, repeat, weekdays, paused, shared, melody_id";
 export const REMINDER_MAX = 60;
 export const WEEKDAYS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
 

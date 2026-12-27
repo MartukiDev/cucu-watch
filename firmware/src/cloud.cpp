@@ -11,6 +11,7 @@
 #include "extras.h"
 #include "https.h"
 #include "knob.h"
+#include "melodies.h"
 #include "messages.h"
 #include "net.h"
 #include "settings.h"
@@ -166,6 +167,8 @@ bool sendPending(https::Session& supabase) {
   for (const cucu::Reminder& r : alarm_clock::changesToUpload()) {
     String body = String("{\"update\":{\"id\":\"") + r.id.c_str() + "\",\"paused\":" + (r.paused ? "true" : "false");
     if (r.repeat == cucu::Repeat::Once) body += String(",\"date\":\"") + cucu::formatDate(r.date).c_str() + "\"";
+    const String melody = melodies::idOf(r.melody).c_str();
+    body += melody.isEmpty() ? String(",\"melody\":null") : ",\"melody\":\"" + melody + "\"";
     const int status = supabase.post("/functions/v1/alarm", body + "}}", 10000, DEVICE).status;
     if (status == 200 || status == 404) {  // 404: la borraron en la web
       alarm_clock::changeUploaded(r);
@@ -196,6 +199,11 @@ bool sendPending(https::Session& supabase) {
     if (change.fields & settings::NIGHT_START) doc["night_start"] = clock(change.values.nightStart);
     if (change.fields & settings::NIGHT_END) doc["night_end"] = clock(change.values.nightEnd);
     if (change.fields & settings::NIGHT_DISPLAY_OFF) doc["night_display_off"] = change.values.nightDisplayOff;
+    if (change.fields & settings::MESSAGE_MELODY) {
+      const std::string melody = melodies::idOf(change.values.messageMelody);
+      if (melody.empty()) doc["message_melody"] = nullptr;
+      else doc["message_melody"] = melody;
+    }
     if (change.fields & settings::DISPLAY_ON) {
       doc["display_on"] = change.values.displayOn;
       if (change.values.displayOn) doc["display_on_at"] = change.values.displayOnAt;
@@ -251,6 +259,7 @@ void receiveSettings(JsonObjectConst item) {
   next.nightDisplayOff = item["night_display_off"] | next.nightDisplayOff;
   next.displayOn = item["display_on"] | next.displayOn;
   next.displayOnAt = item["display_on_at"] | 0u;
+  next.messageMelody = cucu::melodyKey(item["message_melody"] | "");
   settings::set(next);
 }
 
@@ -259,6 +268,15 @@ void receiveExtras(JsonObjectConst sync) {
     std::vector<std::string> replies;
     for (JsonVariantConst item : sync["settings"]["replies"].as<JsonArrayConst>()) replies.push_back(item | "");
     extras::setReplies(replies);
+  }
+  if (sync["melodies"].is<JsonArrayConst>()) {
+    std::vector<cucu::Melody> list;
+    for (JsonObjectConst item : sync["melodies"].as<JsonArrayConst>()) {
+      cucu::Melody m{item["id"] | "", cucu::toLcd(item["name"] | ""), cucu::parseNotes(item["notes"] | "")};
+      if (!m.id.empty() && !m.notes.empty()) list.push_back(std::move(m));
+    }
+    Serial.printf("Melodias sincronizadas: %u\n", list.size());
+    melodies::set(std::move(list));
   }
   if (sync["countdowns"].is<JsonArrayConst>()) {
     std::vector<cucu::Countdown> countdowns;
@@ -289,6 +307,7 @@ void receiveReminders(JsonObjectConst sync) {
     r.minute = minute;
     r.weekdays = item["weekdays"] | 0;
     r.paused = item["paused"] | false;
+    r.melody = cucu::melodyKey(item["melody"] | "");
     r.since = item["since"] | 0u;
     reminders.push_back(std::move(r));
   }

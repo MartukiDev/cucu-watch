@@ -42,6 +42,7 @@ void set(const cucu::Settings& next) {
   if (pendingFields & NIGHT_START) current.nightStart = mine.nightStart;
   if (pendingFields & NIGHT_END) current.nightEnd = mine.nightEnd;
   if (pendingFields & NIGHT_DISPLAY_OFF) current.nightDisplayOff = mine.nightDisplayOff;
+  if (pendingFields & MESSAGE_MELODY) current.messageMelody = mine.messageMelody;
   if (pendingFields & DISPLAY_ON) {
     current.displayOn = mine.displayOn;
     current.displayOnAt = mine.displayOnAt;

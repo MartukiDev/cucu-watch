@@ -18,8 +18,9 @@ Las fases 1 a 5 fueron probadas por el usuario en la placa.
 Encoder con menú: Reloj, Mensajes, Pomodoro y Configuración (`menu.cpp`). Probado por el usuario en la placa el 27 de
 diciembre, junto con posponer, pomodoro y borrar alarmas.
 
-Entregas acordadas: 1) posponer, pomodoro y borrar alarmas (lista); 2) respuestas predeterminadas editables en la
-web y cuenta regresiva creada por cualquiera de los dos (desplegada; falta que el usuario la pruebe en la placa); 3) melodías RTTTL desde la web, elegibles por alarma.
+Entregas acordadas: 1) posponer, pomodoro y borrar alarmas (lista); 2) respuestas desde el reloj y cuentas regresivas
+(desplegada; las correcciones del 27 de diciembre no las ha confirmado el usuario); 3) melodías RTTTL (desplegada;
+falta que el usuario la pruebe en la placa).
 
 Pendiente, sin confirmar por el usuario:
 - Iniciar sesión con las dos cuentas en la web publicada y mandar un mensaje. Ya se comprobó que carga con HTTPS,
@@ -63,6 +64,9 @@ Ideas conversadas, no implementadas:
   Ese día suenan una vez a `alert_time` (null: no suenan), aunque sea de noche o el reloj esté en silencio.
 - Si el firmware empieza a usar un campo nuevo de `sync`, sube `DATA_VERSION` en `alarm.cpp`: si no, no lo pide hasta el
   próximo cambio.
+- Solo la web interpreta RTTTL (`lib/melody.ts`); al reloj llegan pares `hz,ms`. Máximo 10 melodías, 150 notas y 30 s. Sin
+  melodía elegida (null), o si la borraron, suena la original de `sound.cpp`. En el reloj viven en LittleFS (`melodies.cpp`),
+  porque la NVS tiene solo 20 KB; las alarmas guardan una clave de 32 bits (`melodyKey`), no el UUID.
 - El encoder usa GPIO 26 para DT, no 33. Su lógica pura está en `knob.h` y `lists.h`.
 - Los datos para el reloj se envían solo si cambió `devices.sync_version`. El firmware instalado puede ser más antiguo que
   el servidor: mantén compatibles las respuestas de `pull`.

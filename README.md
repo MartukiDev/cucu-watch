@@ -97,17 +97,19 @@ Sin tocarlo, el reloj repite: hora y fecha, clima, último mensaje y cuentas reg
 | 3 clics | Apaga o enciende la pantalla | |
 | Mantener presionado | Quita o devuelve el sonido de los mensajes | Vuelve atrás sin guardar |
 
+Las melodías se componen o pegan en la web (Configuración, Melodías), en formato RTTTL. Caben 10, de hasta 30 segundos.
+
 El día de una cuenta regresiva suena una melodía a la hora elegida en la web; cualquier toque la quita.
 
 Con una alarma sonando, un clic la apaga y otro quita el texto; girar la pospone 5 minutos. Con la pantalla apagada, un toque la enciende 15 segundos.
 
 - **Reloj:** crea una alarma (una vez o todos los días) y lista las que hay, con sus recordatorios. Un clic en una
-  permite prenderla o apagarla, cancelar si está pospuesta, y borrarla. Si era de una sola vez y ya pasó, al prenderla queda para la próxima vez que sea esa hora.
+  permite prenderla o apagarla, elegir su melodía (se escucha al girar), cancelar si está pospuesta, y borrarla. Si era de una sola vez y ya pasó, al prenderla queda para la próxima vez que sea esa hora.
 - **Mensajes:** los últimos 11, del más nuevo al más antiguo. Un clic marca como leído el que sea nuevo y
   permite responder, una vez por mensaje, con una de las respuestas cargadas en la web (Mensajes, Editar respuestas).
 - **Pomodoro:** 4 rondas de trabajo y descanso (25 y 5 minutos, ajustables), con aviso sonoro. Sigue corriendo fuera del
   menú, bajo la hora. Un corte de luz lo termina.
-- **Configuración:** pantalla, apagado de noche, horario de noche, sonido de los mensajes e información.
+- **Configuración:** pantalla, apagado de noche, horario de noche, sonido y melodía de los mensajes, e información.
 
 El menú se cierra solo a los 45 segundos. Girar rápido avanza los minutos de 5 en 5. Todo funciona sin internet y se sube
 al volver la conexión; en la web se ve en menos de un minuto. Las alarmas creadas aquí quedan privadas, de la dueña.

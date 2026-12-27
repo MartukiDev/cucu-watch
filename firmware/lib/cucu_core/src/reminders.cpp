@@ -47,6 +47,7 @@ struct Reader {
   }
 };
 
+constexpr uint8_t MELODY_BIT = 8;  // el registro termina con la melodía
 constexpr uint8_t PAUSED_BIT = 4;  // junto a la repetición: lo guardado antes se sigue leyendo
 
 void putText(std::string& out, const std::string& text) {
@@ -112,9 +113,10 @@ std::string serialize(const std::vector<Reminder>& reminders, uint32_t version) 
     put<uint8_t>(out, r.date.day);
     put(out, r.hour);
     put(out, r.minute);
-    put<uint8_t>(out, static_cast<uint8_t>(r.repeat) | (r.paused ? PAUSED_BIT : 0));
+    put<uint8_t>(out, static_cast<uint8_t>(r.repeat) | (r.paused ? PAUSED_BIT : 0) | (r.melody ? MELODY_BIT : 0));
     put(out, r.weekdays);
     put(out, r.since);
+    if (r.melody) put(out, r.melody);
   }
   return out;
 }
@@ -137,6 +139,7 @@ bool deserialize(const std::string& bytes, std::vector<Reminder>& reminders, uin
     r.paused = repeat & PAUSED_BIT;
     r.weekdays = in.get<uint8_t>();
     r.since = in.get<uint32_t>();
+    if (repeat & MELODY_BIT) r.melody = in.get<uint32_t>();
   }
   if (!in.ok || in.at != bytes.size()) return false;
   reminders = std::move(list);

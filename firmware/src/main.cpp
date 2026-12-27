@@ -9,6 +9,7 @@
 #include "extras.h"
 #include "input.h"
 #include "knob.h"
+#include "melodies.h"
 #include "menu.h"
 #include "messages.h"
 #include "net.h"
@@ -109,6 +110,7 @@ void handleKnob(const input::State& keys, bool lit, bool timeSynced, bool weathe
       }
       return;
     }
+    if (messageFixed) sound::play(sound::Melody::None);  // la melodía del mensaje puede ser larga
     if (celebrating) {
       celebrating = false;
       sound::play(sound::Melody::None);
@@ -189,7 +191,9 @@ void updateMessages(bool alarmActive, bool night, bool dark, int minute) {
     backToClock();
     messageFixed = true;
     messageSince = now;
-    if (!night && !quiet && !settings::silent()) sound::play(sound::Melody::Message);
+    if (!night && !quiet && !settings::silent()) {
+      sound::play(melodies::notesOf(settings::get().messageMelody), false, sound::Melody::Message);
+    }
   } else if (messageFixed) {
     messageFixed = false;
     rotation.restart(now);
@@ -231,6 +235,7 @@ void setup() {
   sound::begin();
   input::begin();
   messages::begin();
+  melodies::begin();
   extras::begin();
   alarm_clock::begin(!settings::begin());
   loadLastMessage();

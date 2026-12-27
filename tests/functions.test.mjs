@@ -168,6 +168,34 @@ test("el reloj cambia la configuración, solo los campos enviados", async () => 
   await emisor.from("device_settings").update({ night_start, night_end, night_display_off }).eq("device_id", "cucu-001");
 });
 
+test("elegir melodías en el reloj", async () => {
+  const post = async (path, body) =>
+    (await fetch(`${url}/functions/v1/${path}`, { method: "POST", headers: device, body: JSON.stringify(body) })).status;
+  const { data: melody, error } = await emisor.from("melodies")
+    .insert({ device_id: "cucu-001", name: "Prueba", rtttl: "x:d=4:a", notes: [880, 500] }).select("id").single();
+  assert.ifError(error);
+  const { data: { id } } = await emisor.from("reminders")
+    .insert({ device_id: "cucu-001", local_date: "2099-01-01", local_time: "09:00" }).select("id").single();
+  const sync = async () => (await pull("wait=0&v=0&paused=1")).body.sync;
+  const chosen = async () => (await sync()).reminders.find((r) => r.id === id).melody;
+  assert.equal(await chosen(), undefined);
+  assert.equal(await post("alarm", { update: { id, paused: false, melody: melody.id } }), 200);
+  assert.equal(await chosen(), melody.id);
+  assert.equal(await post("alarm", { update: { id, paused: true } }), 200);
+  assert.equal(await chosen(), melody.id, "el firmware anterior no la cambia");
+  assert.equal(await post("alarm", { update: { id, paused: false, melody: "x" } }), 400);
+  assert.equal(await post("settings", { message_melody: melody.id }), 200);
+  assert.equal((await sync()).settings.message_melody, melody.id);
+  assert.deepEqual((await sync()).melodies.at(-1), { id: melody.id, name: "Prueba", notes: "880,500" });
+  assert.ifError((await emisor.from("melodies").delete().eq("id", melody.id)).error);
+  assert.equal((await sync()).settings.message_melody, undefined);
+  assert.equal(await post("alarm", { update: { id, paused: false, melody: melody.id } }), 200, "ya borrada: usa la original");
+  assert.equal(await chosen(), undefined);
+  assert.equal(await post("settings", { message_melody: melody.id }), 200);
+  assert.equal(await post("settings", { message_melody: 5 }), 400);
+  await emisor.from("reminders").delete().eq("id", id);
+});
+
 test("con la cola llena no entrega mensajes", async () => {
   const id = await send("espera");
   assert.deepEqual((await pull("wait=0&messages=0")).body, {});

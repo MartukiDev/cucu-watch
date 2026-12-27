@@ -5,13 +5,14 @@
 
 #include <algorithm>
 
+#include "melodies.h"
 #include "sound.h"
 
 namespace alarm_clock {
 namespace {
 
 constexpr uint32_t UPDATE_MS = 200;
-constexpr uint8_t DATA_VERSION = 3;  // subir cuando el reloj empiece a usar algo nuevo de `sync`
+constexpr uint8_t DATA_VERSION = 4;  // subir cuando el reloj empiece a usar algo nuevo de `sync`
 
 Preferences prefs;
 SemaphoreHandle_t mutex;
@@ -52,6 +53,7 @@ std::vector<cucu::Reminder> withLocal(std::vector<cucu::Reminder> reminders) {
     for (const cucu::Reminder& c : changed) {
       if (c.id != r.id) continue;
       r.paused = c.paused;
+      r.melody = c.melody;
       r.since = c.since;
       if (r.repeat == cucu::Repeat::Once && c.repeat == cucu::Repeat::Once) r.date = c.date;
     }
@@ -105,7 +107,7 @@ void update() {
   const bool wasRinging = alarms.state() == cucu::Alarms::State::Ringing;
   if (alarms.update(time(nullptr), millis())) {
     ++serial;
-    sound::play(sound::Melody::Alarm);
+    sound::play(melodies::notesOf(alarms.current().melody), true, sound::Melody::Alarm);
     saveFired();
     saveSnoozed();
     Serial.println("Alarma sonando");
@@ -280,7 +282,7 @@ void changeUploaded(const cucu::Reminder& sent) {
   if (!save("lista", alarms.reminders(), syncVersion)) return;
   // Si la volvieron a cambiar mientras se subía, ese cambio sigue pendiente.
   changed.erase(std::remove_if(changed.begin(), changed.end(), [&](const cucu::Reminder& r) {
-    return r.id == sent.id && r.paused == sent.paused && r.since == sent.since && r.date.day == sent.date.day;
+    return r.id == sent.id && r.paused == sent.paused && r.since == sent.since && r.melody == sent.melody && r.date.day == sent.date.day;
   }), changed.end());
   save("cambios", changed, 0);
 }

@@ -18,6 +18,7 @@ function explain(error: { code?: string; message: string }): string {
   if (error.code === "23514" && error.message.includes("50")) {
     return "Ya hay 50 entre alarmas y recordatorios activos. Borra o pausa alguno para agregar otro.";
   }
+  if (error.code === "23503") return "Esa melodía ya no existe. Recarga la página y elige otra.";
   console.error(error);
   return "No se pudo guardar. Inténtalo otra vez.";
 }
@@ -41,8 +42,9 @@ export async function saveReminder(kind: Kind, id: string | null, _: SaveState, 
   if (text && [...text].length > REMINDER_MAX) return { error: `El texto puede tener hasta ${REMINDER_MAX} caracteres.` };
   if (text && paginate(text).length === 0) return { error: "El reloj no puede mostrar ese texto. Agrega algunas palabras." };
 
+  const melody = String(form.get("melody") ?? "") || null;
   const values = {
-    text, repeat, local_date: date, local_time: time, weekdays: repeat === "semanal" ? weekdays : null,
+    melody_id: melody, text, repeat, local_date: date, local_time: time, weekdays: repeat === "semanal" ? weekdays : null,
   };
   if (repeat === "una_vez" && !nextOccurrence({ ...values, paused: false } as Reminder, now)) {
     return { error: "Esa fecha y hora ya pasaron." };

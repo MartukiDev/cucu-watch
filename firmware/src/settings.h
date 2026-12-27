@@ -8,7 +8,7 @@ cucu::Settings get();
 void set(const cucu::Settings& next);
 
 // Cambios hechos en el menú del reloj. Hasta que se suben, lo que llega del servidor no los pisa.
-enum Field : uint8_t { NIGHT_START = 1, NIGHT_END = 2, NIGHT_DISPLAY_OFF = 4, DISPLAY_ON = 8 };
+enum Field : uint8_t { NIGHT_START = 1, NIGHT_END = 2, NIGHT_DISPLAY_OFF = 4, DISPLAY_ON = 8, MESSAGE_MELODY = 16 };
 struct Change {
   cucu::Settings values;
   uint8_t fields = 0;   // 0: nada pendiente
