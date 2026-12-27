@@ -17,13 +17,16 @@ bool takeNext(std::string& encoded, bool& quiet);  // el más antiguo por mostra
 struct Shown {
   std::string text;  // vacío si no existe
   bool unread = false;
+  bool canReply = false;  // false también en los que llegaron con un firmware sin menú
+  bool replied = false;
 };
 int shownCount();
 Shown shown(int back);
 void markRead(int back);
+void reply(int back, const std::string& text);  // UTF-8. También lo marca como leído; solo vale la primera
 
-// Leídos que el servidor todavía no sabe.
-bool nextReadToReport(std::string& id);
-void readReported(const std::string& id);
+// Leídos o respondidos que el servidor todavía no sabe. reply queda vacío si no hay respuesta.
+bool nextReadToReport(std::string& id, std::string& reply);
+void readReported(const std::string& id, const std::string& reply);
 
 }  // namespace messages

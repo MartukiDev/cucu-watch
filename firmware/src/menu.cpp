@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "alarm.h"
+#include "extras.h"
 #include "knob.h"
 #include "lists.h"
 #include "messages.h"
@@ -20,7 +21,7 @@ namespace menu {
 namespace {
 
 enum class Page : uint8_t {
-  Closed, Main, Alarms, AlarmOptions, ConfirmDelete, NewAlarm, Messages, Pomodoro, PomodoroMinutes, Config, NightTime, Info
+  Closed, Main, Alarms, AlarmOptions, ConfirmDelete, NewAlarm, Messages, Reply, Pomodoro, PomodoroMinutes, Config, NightTime, Info
 };
 Page page = Page::Closed;
 int selected = 0;
@@ -36,8 +37,11 @@ bool editingWork = false;  // PomodoroMinutes: trabajo o descanso
 int minutes = 0;
 bool editingStart = false;  // NightTime: inicio o término
 cucu::Pages text;           // Messages
-bool unread = false;
+messages::Shown message;
 uint32_t textSince = 0;
+std::vector<std::string> replies;  // Reply
+int replyTo = 0;                   // qué mensaje, del más nuevo (0) al más antiguo
+bool replyFromMenu = false;
 
 void go(Page next, int row = 0) {
   page = next;
@@ -77,10 +81,31 @@ enum PomodoroRow { START, WORK, REST, POMODORO_BACK, POMODORO_ROWS };
 
 // selected == cantidad de mensajes es "Volver".
 void loadMessage() {
-  const messages::Shown message = messages::shown(selected);
+  message = messages::shown(selected);
   text = cucu::paginate(message.text);
-  unread = message.unread;
   textSince = millis();
+}
+
+void backToMessage() {
+  go(Page::Messages, replyTo);
+  loadMessage();
+}
+
+bool openReply(int back, bool fromMenu) {
+  replies = extras::replies();
+  if (replies.empty() || !messages::shown(back).canReply) return false;
+  replyTo = back;
+  replyFromMenu = fromMenu;
+  go(Page::Reply);
+  return true;
+}
+
+void pressReply() {
+  if (selected == 0) return back();
+  const std::string& text = replies[selected - 1];
+  messages::reply(replyTo, text);
+  notice::show("Respondiste", text);
+  back();
 }
 
 int rowCount() {
@@ -91,6 +116,7 @@ int rowCount() {
     case Page::ConfirmDelete: return 2;
     case Page::Pomodoro: return pomodoro.active() ? 3 : POMODORO_ROWS;
     case Page::Messages: return messages::shownCount() + 1;
+    case Page::Reply: return replies.size() + 1;  // No responder...
     case Page::Config: return CONFIG_ROWS;
     default: return 1;
   }
@@ -231,6 +257,7 @@ cucu::Frame infoScreen(const net::Status& status) {
 void open() { go(Page::Main); }
 void close() { go(Page::Closed); }
 bool isOpen() { return page != Page::Closed; }
+bool offerReply() { return openReply(0, false); }
 
 void turn(int clicks, bool fast) {
   if (page == Page::NewAlarm || page == Page::NightTime) return editor.turn(clicks, fast);
@@ -281,10 +308,16 @@ void press() {
       if (editor.next()) saveNightTime();
       return;
     case Page::Messages:
-      if (!unread) return back();
-      messages::markRead(selected);
-      unread = false;
-      return notice::show("Leído ♥");
+      if (selected >= messages::shownCount()) return back();
+      if (message.unread) {
+        messages::markRead(selected);
+        if (openReply(selected, true)) return;
+        message.unread = false;
+        return notice::show("Leído ♥");
+      }
+      if (!openReply(selected, true)) back();
+      return;
+    case Page::Reply: return pressReply();
     case Page::Config: return pressConfig();
     case Page::Info: return back();
   }
@@ -296,6 +329,7 @@ void back() {
     case Page::Main: return close();
     case Page::Alarms: return go(Page::Main, ALARMS);
     case Page::Messages: return go(Page::Main, MESSAGES);
+    case Page::Reply: return replyFromMenu ? backToMessage() : close();
     case Page::AlarmOptions:
       loadAlarms();
       return go(Page::Alarms, rowOf(alarm.id));
@@ -315,11 +349,17 @@ cucu::Frame screen(const net::Status& status) {
     case Page::NightTime: return editor.screen();
     case Page::Info: return infoScreen(status);
     case Page::Messages: {
-      if (selected < messages::shownCount()) return cucu::messageScreen(text, millis() - textSince, unread);
+      if (selected < messages::shownCount())
+        return cucu::messageScreen(text, millis() - textSince, message.unread, message.replied);
       cucu::Frame frame;
       frame.center(1, "No hay más mensajes");
       frame.center(2, "Presiona: volver");
       return frame;
+    }
+    case Page::Reply: {
+      std::vector<cucu::Row> rows = {{"No responder", "", ""}};
+      for (const std::string& reply : replies) rows.push_back({reply, "", ""});
+      return cucu::listScreen("¿Responder?", rows, selected);
     }
     case Page::Alarms: {
       const time_t now = time(nullptr);

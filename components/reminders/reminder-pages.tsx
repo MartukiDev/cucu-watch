@@ -1,9 +1,10 @@
 import { notFound, redirect } from "next/navigation";
+import { DeleteButton } from "@/components/delete-button";
 import { KINDS, kindOf, type Kind } from "@/lib/kinds";
 import { nowInChile, REMINDER_COLUMNS, type Reminder } from "@/lib/reminders";
 import { getProfile } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
-import { DeleteButton } from "./delete-button";
+import { deleteReminder } from "./actions";
 import { ReminderForm } from "./reminder-form";
 
 export async function NewReminder({ kind }: { kind: Kind }) {
@@ -30,7 +31,10 @@ export async function EditReminder({ kind, id }: { kind: Kind; id: string }) {
       <h1 className="text-2xl font-semibold">{KINDS[kind].editTitle}</h1>
       <ReminderForm kind={kind} reminder={reminder} today={nowInChile().slice(0, 10)}
         canShare={mine && profile?.role === "duena"} />
-      {(mine || profile?.role === "duena") && <DeleteButton kind={kind} id={reminder.id} />}
+      {(mine || profile?.role === "duena") && (
+        <DeleteButton label={KINDS[kind].delete} title={KINDS[kind].confirm}
+          description="Dejará de sonar en el reloj y no se puede recuperar." action={deleteReminder.bind(null, kind, reminder.id)} />
+      )}
     </>
   );
 }

@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(53);
+select plan(71);
 
 create function pg_temp.login(uid text) returns void language plpgsql as $$
 begin
@@ -19,6 +19,7 @@ declare n bigint; begin execute q; get diagnostics n = row_count; return n; end 
 delete from public.alarm_events;
 delete from public.reminders;
 delete from public.messages;
+delete from public.countdowns;
 
 insert into public.reminders (id, device_id, created_by, text, local_date, local_time, shared) values
   ('a0000000-0000-0000-0000-000000000001', 'cucu-001', :'duena', 'privado', '2099-01-01', '09:00', false),
@@ -72,6 +73,18 @@ select is(pg_temp.affected($$update public.device_settings set night_display_off
   'emisor: cambia la configuración');
 select throws_ok($$update public.profiles set role = 'duena'$$, '42501', null, 'emisor: no cambia su rol');
 select ok(public.stop_alarm('b0000000-0000-0000-0000-000000000001'), 'emisor: apaga una alarma, incluso privada');
+select lives_ok($$insert into public.countdowns (device_id, name, target_date) values ('cucu-001', 'Viaje', '2099-01-10')$$,
+  'emisor: crea una cuenta regresiva');
+select throws_ok($$insert into public.countdowns (device_id, created_by, name, target_date)
+  values ('cucu-001', '22222222-2222-2222-2222-222222222222', 'x', '2099-01-10')$$,
+  '42501', null, 'emisor: no crea una cuenta a nombre de ella');
+select lives_ok($$update public.device_settings set replies = array['Sí ♥', 'No']$$, 'emisor: edita las respuestas');
+select throws_ok($$update public.device_settings set replies = array['1234567890123456789']$$, '23514', null,
+  'una respuesta de más de 18 letras se rechaza');
+select throws_ok($$update public.device_settings set replies = array[' ']$$, '23514', null, 'una respuesta vacía se rechaza');
+select throws_ok($$update public.device_settings set replies = array_fill('a'::text, array[9])$$, '23514', null,
+  'no hay más de 8 respuestas');
+select throws_ok($$update public.messages set reply = 'x'$$, '42501', null, 'emisor: no inventa respuestas');
 
 -- ---------- Dueña ----------
 select pg_temp.login(:'duena');
@@ -102,12 +115,24 @@ select throws_ok($$insert into public.reminders (device_id, local_date, local_ti
 select throws_ok($$insert into public.reminders (device_id, local_date, local_time)
   select 'cucu-001', '2099-01-01', '09:00' from generate_series(1, 51)$$,
   '23514', null, 'no hay más de 50 recordatorios activos');
+select is(pg_temp.affected($$update public.countdowns set name = 'Viaje al sur'$$), 1::bigint,
+  'dueña: edita una cuenta regresiva del emisor');
+select lives_ok($$insert into public.countdowns (device_id, name, target_date)
+  values ('cucu-001', 'Navidad', '2099-12-25'), ('cucu-001', 'Pasada', '2020-01-01')$$, 'dueña: crea cuentas regresivas');
+select throws_ok($$insert into public.countdowns (device_id, name, target_date)
+  values ('cucu-001', 'tres', '2099-01-01'), ('cucu-001', 'cuatro', '2099-01-01')$$, '23514', null,
+  'no hay más de 3 cuentas vigentes');
+select throws_ok($$insert into public.countdowns (device_id, name, target_date)
+  values ('cucu-001', '123456789012345678901', '2099-01-01')$$, '23514', null, 'un nombre de más de 20 letras se rechaza');
+select lives_ok($$update public.device_settings set replies = '{}'$$, 'dueña: puede dejar la lista de respuestas vacía');
+select throws_ok($$update public.messages set reply = 'x'$$, '42501', null, 'dueña: solo responde desde el reloj');
 
 -- ---------- Cuenta autenticada sin perfil ----------
 select pg_temp.login(:'intruso');
 select is((select count(*) from public.reminders) + (select count(*) from public.messages)
   + (select count(*) from public.profiles) + (select count(*) from public.device_settings)
-  + (select count(id) from public.devices) + (select count(id) from public.alarm_events),
+  + (select count(id) from public.devices) + (select count(id) from public.alarm_events)
+  + (select count(*) from public.countdowns),
   0::bigint, 'sin perfil: no ve nada');
 select is_empty('select * from public.current_alarm()', 'sin perfil: no ve alarmas');
 select throws_ok('select public.set_display(false)', '42501', null, 'sin perfil: no cambia la pantalla');
@@ -115,11 +140,14 @@ select throws_ok($$select public.stop_alarm('b0000000-0000-0000-0000-00000000000
   'sin perfil: no apaga alarmas');
 select throws_ok($$insert into public.reminders (device_id, local_date, local_time)
   values ('cucu-001', '2099-01-01', '09:00')$$, null, null, 'sin perfil: no crea recordatorios');
+select throws_ok($$insert into public.countdowns (device_id, name, target_date)
+  values ('cucu-001', 'x', '2099-01-01')$$, null, null, 'sin perfil: no crea cuentas regresivas');
 
 -- ---------- Sin sesión y sincronización ----------
 reset role;
 set local role anon;
 select throws_ok('select 1 from public.reminders', '42501', null, 'sin sesión: no accede a recordatorios');
+select throws_ok('select 1 from public.countdowns', '42501', null, 'sin sesión: no accede a cuentas regresivas');
 reset role;
 insert into public.reminders (id, device_id, created_by, text, local_date, local_time, repeat, weekdays, paused) values
   ('a0000000-0000-0000-0000-000000000011', 'cucu-001', :'duena', 'vencido', '2020-01-01', '09:00', 'una_vez', null, false),
@@ -130,6 +158,10 @@ select ok((select j #> '{sync,reminders}' @> '[{"text":"semanal","time":"07:05",
   'sincroniza los recordatorios activos con todos sus datos');
 select ok((select j #> '{sync,settings}' @> '{"night_start":"23:00","night_end":"08:00","display_on":true}' from poll),
   'sincroniza la configuración');
+select is((select j #> '{sync,countdowns}' from poll),
+  '[{"name":"Viaje al sur","date":"2099-01-10"},{"name":"Navidad","date":"2099-12-25"}]'::jsonb,
+  'sincroniza las cuentas vigentes, de la más próxima a la más lejana');
+select is((select j #> '{sync,settings,replies}' from poll), '[]'::jsonb, 'sincroniza las respuestas');
 select ok((select j::text !~ 'vencido|pausado' from poll), 'no sincroniza vencidos ni pausados');
 select is((select j ->> 'stop' from poll), 'b0000000-0000-0000-0000-000000000001', 'entrega la orden de apagar');
 select is((select public.device_poll('cucu-001', sync_version, true) -> 'sync' from public.devices), null,
@@ -137,6 +169,8 @@ select is((select public.device_poll('cucu-001', sync_version, true) -> 'sync' f
 create temp table antes as select sync_version v from public.devices;
 update public.reminders set paused = true where id = 'a0000000-0000-0000-0000-000000000002';
 select is((select sync_version from public.devices), (select v + 1 from antes), 'editar un recordatorio sube la versión');
+delete from public.countdowns where name = 'Navidad';
+select is((select sync_version from public.devices), (select v + 2 from antes), 'borrar una cuenta sube la versión');
 select is((select count(*) from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and not relrowsecurity),
   0::bigint, 'todas las tablas públicas tienen RLS');
 

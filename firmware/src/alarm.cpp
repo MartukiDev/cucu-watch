@@ -11,6 +11,7 @@ namespace alarm_clock {
 namespace {
 
 constexpr uint32_t UPDATE_MS = 200;
+constexpr uint8_t DATA_VERSION = 2;  // subir cuando el reloj empiece a usar algo nuevo de `sync`
 
 Preferences prefs;
 SemaphoreHandle_t mutex;
@@ -83,10 +84,10 @@ void begin(bool resync) {
   alarms.setReminders(withLocal(std::move(reminders)));
   std::vector<cucu::Reminder> snoozed;
   if (cucu::deserialize(readBytes("pospuestas"), snoozed, unused)) alarms.restoreSnoozed(std::move(snoozed));
-  // El firmware anterior no guardaba las pausadas: hay que pedirlas.
-  if (!prefs.isKey("pausadas")) {
+  // Un firmware anterior ignoró parte de lo sincronizado (pausadas, respuestas, cuentas): hay que pedirlo.
+  if (!prefs.isKey("datos") || prefs.getUChar("datos") != DATA_VERSION) {
     resync = true;
-    prefs.putBool("pausadas", true);
+    prefs.putUChar("datos", DATA_VERSION);
   }
   if (resync) syncVersion = 0;
   const std::string bytes = readBytes("sonaron");

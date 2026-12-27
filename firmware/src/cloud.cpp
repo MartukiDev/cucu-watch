@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "alarm.h"
+#include "extras.h"
 #include "https.h"
 #include "knob.h"
 #include "messages.h"
@@ -135,12 +136,17 @@ bool reportAlarm(https::Session& supabase, const alarm_clock::Snapshot& alarm) {
 
 // Sube lo que se hizo con el encoder. false: reintentar.
 bool sendPending(https::Session& supabase) {
-  std::string id;
-  while (messages::nextReadToReport(id)) {
-    const int status = supabase.post("/functions/v1/ack", String("{\"message_id\":\"") + id.c_str() + "\",\"read\":true}",
-                                     10000, DEVICE).status;
+  std::string id, reply;
+  while (messages::nextReadToReport(id, reply)) {
+    JsonDocument doc;
+    doc["message_id"] = id;
+    doc["read"] = true;
+    if (!reply.empty()) doc["reply"] = reply;
+    String body;
+    serializeJson(doc, body);
+    const int status = supabase.post("/functions/v1/ack", body, 10000, DEVICE).status;
     if (status != 200 && status != 400 && status != 404) return false;  // 404: ya no existe
-    messages::readReported(id);
+    messages::readReported(id, reply);
   }
   for (const cucu::Reminder& r : alarm_clock::pendingUpload()) {
     char body[200];
@@ -247,6 +253,23 @@ void receiveSettings(JsonObjectConst item) {
   settings::set(next);
 }
 
+void receiveExtras(JsonObjectConst sync) {
+  if (sync["settings"]["replies"].is<JsonArrayConst>()) {
+    std::vector<std::string> replies;
+    for (JsonVariantConst item : sync["settings"]["replies"].as<JsonArrayConst>()) replies.push_back(item | "");
+    extras::setReplies(replies);
+  }
+  if (sync["countdowns"].is<JsonArrayConst>()) {
+    std::vector<cucu::Countdown> countdowns;
+    for (JsonObjectConst item : sync["countdowns"].as<JsonArrayConst>()) {
+      cucu::Countdown c;
+      c.name = cucu::toLcd(item["name"] | "");
+      if (cucu::parseDate(item["date"] | "", c.date)) countdowns.push_back(c);
+    }
+    extras::setCountdowns(countdowns);
+  }
+}
+
 void receiveReminders(JsonObjectConst sync) {
   std::vector<cucu::Reminder> reminders;
   for (JsonObjectConst item : sync["reminders"].as<JsonArrayConst>()) {
@@ -280,6 +303,7 @@ bool poll(https::Session& supabase, int waitSeconds) {
     alarm_clock::silence();
   if (doc["sync"].is<JsonObjectConst>()) {
     receiveSettings(doc["sync"]["settings"]);  // antes: receiveReminders guarda la versión
+    receiveExtras(doc["sync"]);
     receiveReminders(doc["sync"]);
   }
   if (doc["message"].is<JsonObjectConst>()) return receiveMessage(supabase, doc["message"]);

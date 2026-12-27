@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test:db": "supabase test db",
     "test:api": "node --env-file=.env.local --test tests/api.test.mjs",
-    "test:unit": "node --test tests/lcd.test.mjs tests/reminders.test.mjs tests/night.test.mjs",
+    "test:unit": "node --test tests/lcd.test.mjs tests/reminders.test.mjs tests/night.test.mjs tests/countdown.test.mjs",
     "test:functions": "node --env-file=.env.local --test tests/functions.test.mjs"
   },
   "dependencies": {

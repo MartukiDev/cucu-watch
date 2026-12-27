@@ -36,6 +36,8 @@ const char* weatherLabel(int code) {
   }
 }
 
+std::string dayAndMonth(int day, int month) { return std::to_string(day) + " de " + MONTHS[(month + 11) % 12]; }
+
 Frame clockScreen(const tm& local, bool online, const std::string& note) {
   Frame frame;
   char time[6];
@@ -45,7 +47,7 @@ Frame clockScreen(const tm& local, bool online, const std::string& note) {
   if (!online) frame.right(0, "x");
   frame.center(1, note);
   frame.center(2, DAYS[local.tm_wday % 7]);
-  frame.center(3, std::to_string(local.tm_mday) + " de " + MONTHS[local.tm_mon % 12]);
+  frame.center(3, dayAndMonth(local.tm_mday, local.tm_mon + 1));
   return frame;
 }
 

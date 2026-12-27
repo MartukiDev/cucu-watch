@@ -40,6 +40,12 @@ String slot(uint32_t position) { return "m" + String(position % SLOTS); }
 bool save(const Index& next) { return prefs.putBytes("indice", &next, sizeof(next)) == sizeof(next); }
 uint32_t bitOf(uint32_t position) { return 1u << (position % SLOTS); }
 int countShown() { return std::min(state.head, SLOTS - (state.tail - state.head)); }
+// Respuesta en UTF-8, junto a su mensaje.
+String replySlot(uint32_t position) { return "r" + String(position % SLOTS); }
+std::string readReply(uint32_t position) {
+  const String key = replySlot(position);
+  return prefs.isKey(key.c_str()) ? prefs.getString(key.c_str(), "").c_str() : "";
+}
 std::string read(uint32_t position) { return prefs.getString(slot(position).c_str(), "").c_str(); }
 
 }  // namespace
@@ -58,6 +64,7 @@ Received receive(const char* id, const std::string& encoded, bool quiet) {
   if (strcmp(id, state.lastId) == 0) return Received::Duplicate;
   if (state.tail - state.head >= CAPACITY) return Received::Full;
   if (prefs.putString(slot(state.tail).c_str(), encoded.c_str()) != encoded.size()) return Received::Failed;
+  if (!readReply(state.tail).empty()) prefs.remove(replySlot(state.tail).c_str());  // era del mensaje que ocupaba el espacio
   Index next = state;
   const uint32_t bit = bitOf(state.tail);
   next.quiet = quiet ? next.quiet | bit : next.quiet & ~bit;
@@ -95,7 +102,8 @@ Shown shown(int back) {
   Lock lock;
   if (back < 0 || back >= countShown()) return {};
   const uint32_t position = state.head - 1 - back;
-  return {read(position), (state.unread & bitOf(position)) != 0};
+  const bool replied = !readReply(position).empty();
+  return {read(position), (state.unread & bitOf(position)) != 0, state.ids[position % SLOTS][0] != '\0' && !replied, replied};
 }
 
 void markRead(int back) {
@@ -108,20 +116,33 @@ void markRead(int back) {
   save(state);
 }
 
-bool nextReadToReport(std::string& id) {
+void reply(int back, const std::string& text) {
+  Lock lock;
+  if (back < 0 || back >= countShown()) return;
+  const uint32_t position = state.head - 1 - back;
+  if (!readReply(position).empty()) return;
+  prefs.putString(replySlot(position).c_str(), text.c_str());
+  state.unread &= ~bitOf(position);
+  state.toReport |= bitOf(position);
+  save(state);
+}
+
+bool nextReadToReport(std::string& id, std::string& reply) {
   Lock lock;
   for (uint32_t i = 0; i < SLOTS; ++i) {
     if (!(state.toReport & (1u << i))) continue;
     id = state.ids[i];
+    reply = readReply(i);
     return true;
   }
   return false;
 }
 
-void readReported(const std::string& id) {
+void readReported(const std::string& id, const std::string& reply) {
   Lock lock;
+  // Si respondió mientras se avisaba la lectura, sigue pendiente.
   for (uint32_t i = 0; i < SLOTS; ++i)
-    if (id == state.ids[i]) state.toReport &= ~(1u << i);
+    if (id == state.ids[i] && reply == readReply(i)) state.toReport &= ~(1u << i);
   save(state);
 }
 

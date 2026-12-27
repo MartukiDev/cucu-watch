@@ -1,6 +1,7 @@
 import { Settings } from "lucide-react";
 import Link from "next/link";
 import { AutoRefresh } from "@/components/auto-refresh";
+import { CountdownList } from "@/components/countdowns/countdown-list";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/dates";
 import { describeDay, nextOccurrence, nowInChile, REMINDER_COLUMNS, type Reminder } from "@/lib/reminders";
@@ -66,6 +67,7 @@ export default async function HomePage() {
           <p className="mt-1 text-muted-foreground">No hay nada programado.</p>
         )}
       </section>
+      <CountdownList />
     </>
   );
 }

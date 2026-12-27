@@ -26,6 +26,7 @@ bool isFresh(const Weather& weather, uint32_t nowMs);
 const char* weatherLabel(int wmoCode);
 
 Frame clockScreen(const tm& local, bool online, const std::string& note = "");
+std::string dayAndMonth(int day, int month);  // "31 de diciembre"
 Frame weatherScreen(const Weather& weather);
 Frame waitingScreen(bool wifiConnected, bool hasCredentials);
 Frame portalScreen(const char* ssid, const char* ip);

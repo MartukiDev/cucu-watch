@@ -4,11 +4,12 @@
 #include "lcd_text.h"
 #include "net.h"
 
-// Menú del encoder: Reloj (alarmas), Mensajes, Pomodoro y Configuración. Solo se usa desde loop().
+// Menú del encoder: Reloj (alarmas), Mensajes (con respuestas), Pomodoro y Configuración. Solo se usa desde loop().
 namespace menu {
 
 void open();
 void close();
+bool offerReply();  // para el último mensaje, recién leído. false: no hay qué responder
 bool isOpen();
 void turn(int clicks, bool fast);
 void press();

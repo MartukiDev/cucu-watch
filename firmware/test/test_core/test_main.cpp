@@ -7,6 +7,7 @@
 #include <fstream>
 
 #include "alarms.h"
+#include "countdown.h"
 #include "knob.h"
 #include "lists.h"
 #include "lcd_text.h"
@@ -620,6 +621,55 @@ void test_unread_and_silent() {
   EQ("Mensajes sin sonido ", clockScreen(at(1798286400), true, "Mensajes sin sonido").row(1));
 }
 
+void test_rotation_countdowns() {
+  Rotation r;
+  r.restart(0);
+  TEST_ASSERT_TRUE(r.update(12000, false, 0, 2) == Screen::Countdown);
+  TEST_ASSERT_EQUAL(0, r.countdown());
+  TEST_ASSERT_TRUE(r.update(18000, false, 0, 2) == Screen::Countdown);
+  TEST_ASSERT_EQUAL(1, r.countdown());
+  TEST_ASSERT_TRUE(r.update(18001, false, 0, 1) == Screen::Clock);  // la borraron mientras se veía
+  r.step(-1, 0, true, 6000, 3);
+  TEST_ASSERT_EQUAL(2, r.countdown());
+  r.step(1, 0, true, 6000, 3);
+  TEST_ASSERT_TRUE(r.current() == Screen::Clock);
+}
+
+static std::string trimmed(const std::string& row) {
+  const size_t first = row.find_first_not_of(' ');
+  return first == std::string::npos ? "" : row.substr(first, row.find_last_not_of(' ') - first + 1);
+}
+
+void test_shared_countdown_cases() {
+  std::ifstream file("../shared/countdown-cases.json");
+  JsonDocument doc;
+  TEST_ASSERT_FALSE(deserializeJson(doc, file));
+  TEST_ASSERT_GREATER_THAN(5, doc["cases"].size());
+  for (JsonObject c : doc["cases"].as<JsonArray>()) {
+    const char* name = c["name"];
+    Date today;
+    Countdown countdown;
+    countdown.name = toLcd(c["title"].as<std::string>());
+    TEST_ASSERT_TRUE(parseDate(c["today"], today) && parseDate(c["date"], countdown.date));
+    const bool active = c["rows"].is<JsonArray>();
+    TEST_ASSERT_EQUAL_MESSAGE(active, upcoming({countdown}, today).size() == 1, name);
+    if (!active) continue;
+    const Frame frame = countdownScreen(countdown, today);
+    for (int i = 0; i < 4; ++i)
+      TEST_ASSERT_EQUAL_STRING_MESSAGE(c["rows"][i].as<const char*>(), visible(trimmed(frame.row(i))).c_str(), name);
+  }
+}
+
+void test_countdown_storage() {
+  const std::vector<Countdown> saved = {{toLcd("Año nuevo ♥"), {2026, 12, 31}}, {"Viaje", {2027, 1, 10}}};
+  const std::vector<Countdown> read = parseCountdowns(serialize(saved));
+  TEST_ASSERT_EQUAL(2, read.size());
+  EQ(saved[0].name.c_str(), read[0].name);
+  TEST_ASSERT_EQUAL(14, daysBetween({2026, 12, 27}, read[1].date));
+  TEST_ASSERT_EQUAL(0, parseCountdowns("basura\n2026-12-31\n").size());
+  EQ("Respondido \x07        ", messageScreen(paginate("hola"), 0, false, true).row(0));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_text);
@@ -655,6 +705,9 @@ int main() {
   RUN_TEST(test_next_date);
   RUN_TEST(test_dismissed_alarm);
   RUN_TEST(test_unread_and_silent);
+  RUN_TEST(test_rotation_countdowns);
+  RUN_TEST(test_shared_countdown_cases);
+  RUN_TEST(test_countdown_storage);
   RUN_TEST(test_wifi_first_boot);
   RUN_TEST(test_wifi_slow_router);
   RUN_TEST(test_wifi_drop_and_portal_use);

@@ -19,7 +19,7 @@ Encoder con menú: Reloj, Mensajes, Pomodoro y Configuración (`menu.cpp`). Prob
 diciembre, junto con posponer, pomodoro y borrar alarmas.
 
 Entregas acordadas: 1) posponer, pomodoro y borrar alarmas (lista); 2) respuestas predeterminadas editables en la
-web y cuenta regresiva creada por cualquiera de los dos; 3) melodías RTTTL desde la web, elegibles por alarma.
+web y cuenta regresiva creada por cualquiera de los dos (desplegada; falta que el usuario la pruebe en la placa); 3) melodías RTTTL desde la web, elegibles por alarma.
 
 Pendiente, sin confirmar por el usuario:
 - Iniciar sesión con las dos cuentas en la web publicada y mandar un mensaje. Ya se comprobó que carga con HTTPS,
@@ -48,7 +48,7 @@ Ideas conversadas, no implementadas:
 ## Reglas que no se ven a simple vista
 
 - **Lógica duplicada a propósito** en TypeScript y C++: texto del LCD (`lib/lcd.ts` / `lcd_text`, `pages`), repeticiones
-  (`lib/reminders.ts` / `reminders`) y noche (`lib/night.ts` / `night.h`). Si cambias una, cambia la otra y `shared/`.
+  (`lib/reminders.ts` / `reminders`), noche (`lib/night.ts` / `night.h`) y cuentas regresivas (`countdown`). Si cambias una, cambia la otra y `shared/`.
 - **Alarma y recordatorio son la misma tabla** (`reminders`). Solo la web los separa: sin texto es alarma (`lib/kinds.ts`).
 - Los recordatorios de `duena` son privados por defecto. Eso lo garantiza RLS, no la interfaz. Si suena uno privado,
   `emisor` ve "Alarma sonando" sin el texto.
@@ -57,6 +57,11 @@ Ideas conversadas, no implementadas:
   encoder al verlo; solo lo escribe el reloj, por `ack`.
 - Lo que se hace en el reloj vale de inmediato y se sube después (`sendPending`). Mientras, vive en NVS (`nuevas` y
   `cambios`) y `sync` no lo pisa. Las alarmas creadas ahí quedan a nombre de `duena`, privadas.
+- Las respuestas son `device_settings.replies`; `messages.reply` guarda el texto elegido, no una referencia. En el reloj se
+  guardan en UTF-8 (`extras.cpp`, `messages.cpp`), porque vuelven al servidor; el resto de los textos, en códigos del LCD.
+- Las cuentas regresivas son de los dos: cualquiera las edita o borra. Máximo 3 vigentes, y pasada la fecha se ocultan solas.
+- Si el firmware empieza a usar un campo nuevo de `sync`, sube `DATA_VERSION` en `alarm.cpp`: si no, no lo pide hasta el
+  próximo cambio.
 - El encoder usa GPIO 26 para DT, no 33. Su lógica pura está en `knob.h` y `lists.h`.
 - Los datos para el reloj se envían solo si cambió `devices.sync_version`. El firmware instalado puede ser más antiguo que
   el servidor: mantén compatibles las respuestas de `pull`.

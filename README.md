@@ -88,12 +88,12 @@ El LCD se alimenta con 5 V. Su dirección (0x27 o 0x3F) se detecta sola.
 
 ### Uso del encoder
 
-Sin tocarlo, el reloj repite: hora y fecha, clima y último mensaje.
+Sin tocarlo, el reloj repite: hora y fecha, clima, último mensaje y cuentas regresivas.
 
 | Gesto | En la pantalla principal | En el menú |
 |---|---|---|
 | Girar | Pasa a la pantalla siguiente o anterior | Se mueve por la lista o cambia el valor |
-| 1 clic | Abre el menú. En un mensaje nuevo, lo marca como leído | Entra, cambia o guarda |
+| 1 clic | Abre el menú. En un mensaje nuevo, lo marca como leído y ofrece responder | Entra, cambia o guarda |
 | 3 clics | Apaga o enciende la pantalla | |
 | Mantener presionado | Quita o devuelve el sonido de los mensajes | Vuelve atrás sin guardar |
 
@@ -101,7 +101,8 @@ Con una alarma sonando, un clic la apaga y otro quita el texto; girar la pospone
 
 - **Reloj:** crea una alarma (una vez o todos los días) y lista las que hay, con sus recordatorios. Un clic en una
   permite prenderla o apagarla, cancelar si está pospuesta, y borrarla. Si era de una sola vez y ya pasó, al prenderla queda para la próxima vez que sea esa hora.
-- **Mensajes:** los últimos 11, del más nuevo al más antiguo. Un clic marca como leído el que sea nuevo.
+- **Mensajes:** los últimos 11, del más nuevo al más antiguo. Un clic marca como leído el que sea nuevo y
+  permite responder, una vez por mensaje, con una de las respuestas cargadas en la web (Mensajes, Editar respuestas).
 - **Pomodoro:** 4 rondas de trabajo y descanso (25 y 5 minutos, ajustables), con aviso sonoro. Sigue corriendo fuera del
   menú, bajo la hora. Un corte de luz lo termina.
 - **Configuración:** pantalla, apagado de noche, horario de noche, sonido de los mensajes e información.

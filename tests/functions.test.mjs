@@ -71,6 +71,36 @@ test("marcar como leído guarda la primera hora, incluso si se perdió el ACK", 
   assert.deepEqual(await state(), first);
 });
 
+test("responder desde el reloj: solo vale la primera respuesta", async () => {
+  const id = await send("¿vienes?");
+  const post = async (body) => (await fetch(`${url}/functions/v1/ack`, {
+    method: "POST", headers: device, body: JSON.stringify({ message_id: id, ...body }),
+  })).status;
+  const state = async () => (await emisor.from("messages").select("status, read_at, reply").eq("id", id).single()).data;
+  for (const reply of ["", "  ", 5, null, "1234567890123456789"]) assert.equal(await post({ read: true, reply }), 400);
+  assert.equal(await post({ reply: "Ya voy" }), 400, "responder implica haber leído");
+  assert.equal((await state()).status, "pendiente", "lo inválido no cambia nada");
+  assert.equal(await post({ read: true }), 200);
+  assert.equal((await state()).reply, null);
+  assert.equal(await post({ read: true, reply: "Yo también ♥" }), 200);
+  const first = await state();
+  assert.equal(first.reply, "Yo también ♥");
+  assert.ok(first.read_at);
+  assert.equal(await post({ read: true, reply: "Jajaja" }), 200);
+  assert.deepEqual(await state(), first);
+});
+
+test("las respuestas y las cuentas regresivas llegan al reloj", async () => {
+  const { sync: before } = (await pull("wait=0&v=0")).body;
+  assert.ok(Array.isArray(before.settings.replies) && Array.isArray(before.countdowns));
+  const { data, error } = await emisor.from("countdowns")
+    .insert({ device_id: "cucu-001", name: "Viaje ♥", target_date: "2099-03-01" }).select("id").single();
+  assert.ifError(error);
+  const { sync } = (await pull(`wait=0&v=${before.version}`)).body;
+  assert.deepEqual(sync.countdowns.at(-1), { name: "Viaje ♥", date: "2099-03-01" });
+  assert.ifError((await emisor.from("countdowns").delete().eq("id", data.id)).error);
+});
+
 test("una alarma puesta en el reloj queda privada, a nombre de la dueña", async () => {
   const duena = createClient(url, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, { auth: { persistSession: false } });
   assert.ifError((await duena.auth.signInWithPassword({ email: "duena@cucu.local", password: "cucu-local-123" })).error);

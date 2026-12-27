@@ -1,4 +1,4 @@
-import { Check, CheckCheck, Clock } from "lucide-react";
+import { Check, CheckCheck, Clock, Reply } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AutoRefresh } from "@/components/auto-refresh";
@@ -10,7 +10,7 @@ import { Composer } from "./composer";
 export const metadata: Metadata = { title: "Mensajes" };
 
 const PAGE_SIZE = 30;
-type Message = { id: string; text: string; status: "pendiente" | "entregado"; read_at: string | null; created_at: string };
+type Message = { id: string; text: string; status: "pendiente" | "entregado"; read_at: string | null; reply: string | null; created_at: string };
 
 const STATES = {
   pendiente: { label: "Pendiente", Icon: Clock },
@@ -34,7 +34,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
   const supabase = await createClient();
   const [profile, { data, error }] = await Promise.all([
     getProfile(),
-    supabase.from("messages").select("id, text, status, read_at, created_at")
+    supabase.from("messages").select("id, text, status, read_at, reply, created_at")
       .order("seq", { ascending: false }).limit(limit + 1).returns<Message[]>(),
   ]);
   if (error) throw new Error("No se pudieron cargar los mensajes", { cause: error });
@@ -46,12 +46,24 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
       <h1 className="text-2xl font-semibold">Mensajes</h1>
       {profile?.role === "emisor" && <Composer />}
       <section aria-labelledby="historial" className="grid gap-4">
-        <h2 id="historial" className="text-lg font-medium">Historial</h2>
+        <div className="flex items-center justify-between gap-4">
+          <h2 id="historial" className="text-lg font-medium">Historial</h2>
+          <Link href="/mensajes/respuestas" className="flex h-11 items-center rounded-lg px-3 font-medium text-primary">
+            Editar respuestas
+          </Link>
+        </div>
         {messages.length === 0 && <p className="text-muted-foreground">Aún no hay mensajes.</p>}
         <ul className="divide-y">
           {messages.map((message) => (
             <li key={message.id} className="grid gap-1.5 py-4 first:pt-0">
               <p className="break-words whitespace-pre-wrap">{message.text}</p>
+              {message.reply && (
+                <p className="flex items-center gap-1.5 font-medium">
+                  <Reply aria-hidden className="size-4 shrink-0" />
+                  <span className="sr-only">Respuesta:</span>
+                  <span className="min-w-0 break-words">{message.reply}</span>
+                </p>
+              )}
               <MessageState message={message} />
             </li>
           ))}

@@ -6,6 +6,7 @@
 #include "alarm.h"
 #include "cloud.h"
 #include "display.h"
+#include "extras.h"
 #include "input.h"
 #include "knob.h"
 #include "menu.h"
@@ -29,6 +30,9 @@ constexpr uint32_t AWAKE_MS = 15000;  // pantalla encendida a oscuras
 cucu::Rotation rotation;
 cucu::Pages lastMessage;
 bool lastUnread = false;
+bool lastReplied = false;
+std::vector<cucu::Countdown> countdowns;  // vigentes hoy
+cucu::Date today;
 bool messageFixed = false;  // recién llegado: no rota
 uint32_t messageSince = 0;
 bool infoVisible = false;
@@ -45,6 +49,7 @@ void loadLastMessage() {
   const messages::Shown last = messages::shown(0);
   lastMessage = cucu::paginate(last.text);
   lastUnread = last.unread;
+  lastReplied = last.replied;
 }
 
 void backToClock() {
@@ -64,7 +69,8 @@ void finishClicks(int count, bool timeSynced) {
   if (clickedUnread) {
     messages::markRead(0);
     backToClock();
-    return notice::show("Leído ♥");
+    if (!menu::offerReply()) notice::show("Leído ♥");
+    return;
   }
   if (notice::visible() || infoVisible) {  // tapan lo que hay debajo: solo se cierran
     notice::hide();
@@ -125,7 +131,7 @@ void handleKnob(const input::State& keys, bool lit, bool timeSynced, bool weathe
     } else if (wasLit && timeSynced && keys.turn) {
       notice::hide();
       if (messageFixed || infoVisible) return backToClock();
-      rotation.step(keys.turn, now, weather, cucu::messageRotationMs(lastMessage));
+      rotation.step(keys.turn, now, weather, cucu::messageRotationMs(lastMessage), countdowns.size());
     }
   }
   if (const int count = clicks.take(now)) finishClicks(count, timeSynced);
@@ -178,16 +184,17 @@ cucu::Frame compose(const net::Status& status, const tm& local, const input::Sta
   if (infoVisible) return infoScreen(status);
   if (notice::visible()) return notice::frame();
   if (menu::isOpen()) return menu::screen(status);
-  if (messageFixed) return cucu::messageScreen(lastMessage, millis() - messageSince, lastUnread);
+  if (messageFixed) return cucu::messageScreen(lastMessage, millis() - messageSince, lastUnread, lastReplied);
   if (!status.timeSynced) {  // nunca se muestra una hora sin confirmar por NTP
     return status.portalOpen ? cucu::portalScreen(net::PORTAL_SSID, net::PORTAL_IP)
                              : cucu::waitingScreen(status.connected, status.hasCredentials);
   }
   const uint32_t now = millis();
   const cucu::Weather weather = cloud::weather();
-  switch (rotation.update(now, cucu::isFresh(weather, now), cucu::messageRotationMs(lastMessage))) {
+  switch (rotation.update(now, cucu::isFresh(weather, now), cucu::messageRotationMs(lastMessage), countdowns.size())) {
     case cucu::Screen::Weather: return cucu::weatherScreen(weather);
-    case cucu::Screen::Message: return cucu::messageScreen(lastMessage, rotation.elapsed(now), lastUnread);
+    case cucu::Screen::Message: return cucu::messageScreen(lastMessage, rotation.elapsed(now), lastUnread, lastReplied);
+    case cucu::Screen::Countdown: return cucu::countdownScreen(countdowns[rotation.countdown()], today);
     case cucu::Screen::Clock: break;
   }
   const std::string pomodoro = menu::pomodoroSummary();
@@ -204,6 +211,7 @@ void setup() {
   sound::begin();
   input::begin();
   messages::begin();
+  extras::begin();
   alarm_clock::begin(!settings::begin());
   loadLastMessage();
   net::begin();
@@ -226,6 +234,8 @@ void loop() {
   const time_t utc = time(nullptr);
   tm local;
   localtime_r(&utc, &local);
+  today = {local.tm_year + 1900, local.tm_mon + 1, local.tm_mday};
+  countdowns = extras::countdowns(today);
   const cucu::Settings config = settings::get();
   const int minute = local.tm_hour * 60 + local.tm_min;
   const bool night = status.timeSynced && cucu::isNight(config, minute);
