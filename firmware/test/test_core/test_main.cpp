@@ -619,6 +619,21 @@ void test_dismissed_alarm() {
   TEST_ASSERT_FALSE(a.update(nine + 2, 2000));  // no vuelve a sonar
 }
 
+// Entre su segundo exacto y el update() que la hace sonar, no puede parecer que falta mucho:
+// la tarea de red empezaría una espera larga y avisaría tarde a la web.
+void test_seconds_to_next_when_due() {
+  const time_t nine = wallClockToUtc({2026, 12, 26}, 9, 0);
+  Alarms a;
+  a.setReminders({reminder("a", "2026-12-26", 9, 0)});
+  TEST_ASSERT_EQUAL(1, a.secondsToNext(nine - 1, 60));
+  TEST_ASSERT_EQUAL(0, a.secondsToNext(nine, 60));
+  TEST_ASSERT_EQUAL(0, a.secondsToNext(nine + 1, 60));
+  TEST_ASSERT_TRUE(a.update(nine + 1, 0));
+  TEST_ASSERT_EQUAL(60, a.secondsToNext(nine + 1, 60));  // ya sonó
+  const time_t again = a.snooze(nine + 2);
+  TEST_ASSERT_EQUAL(0, a.secondsToNext(again, 60));
+}
+
 void test_unread_and_silent() {
   const Pages pages = paginate(std::string(100, 'x'));
   EQ("Mensaje nuevo \x07  1/2", messageScreen(pages, 0, true).row(0));
@@ -735,6 +750,7 @@ int main() {
   RUN_TEST(test_alarm_editor);
   RUN_TEST(test_next_date);
   RUN_TEST(test_dismissed_alarm);
+  RUN_TEST(test_seconds_to_next_when_due);
   RUN_TEST(test_unread_and_silent);
   RUN_TEST(test_rotation_countdowns);
   RUN_TEST(test_shared_countdown_cases);

@@ -18,9 +18,8 @@ Las fases 1 a 5 fueron probadas por el usuario en la placa.
 Encoder con menú: Reloj, Mensajes, Pomodoro y Configuración (`menu.cpp`). Probado por el usuario en la placa el 27 de
 diciembre, junto con posponer, pomodoro y borrar alarmas.
 
-Entregas acordadas: 1) posponer, pomodoro y borrar alarmas (lista); 2) respuestas desde el reloj y cuentas regresivas
-(desplegada; las correcciones del 27 de diciembre no las ha confirmado el usuario); 3) melodías RTTTL (desplegada;
-falta que el usuario la pruebe en la placa).
+Las tres entregas del encoder están desplegadas y probadas por el usuario en la placa (27 de diciembre): 1) posponer,
+pomodoro y borrar alarmas; 2) respuestas desde el reloj y cuentas regresivas; 3) melodías RTTTL.
 
 Pendiente, sin confirmar por el usuario:
 - Iniciar sesión con las dos cuentas en la web publicada y mandar un mensaje. Ya se comprobó que carga con HTTPS,
@@ -70,6 +69,8 @@ Ideas conversadas, no implementadas:
 - El encoder usa GPIO 26 para DT, no 33. Su lógica pura está en `knob.h` y `lists.h`.
 - Los datos para el reloj se envían solo si cambió `devices.sync_version`. El firmware instalado puede ser más antiguo que
   el servidor: mantén compatibles las respuestas de `pull`.
+- `secondsToNext` devuelve 0 para una alarma que toca ahora y aún no suena. Si no, `nube` empieza una espera larga justo en
+  ese instante y la web se entera de la alarma cuando ya terminó.
 - La tarea `nube` corre en el **núcleo 1**: el TLS ocupa la CPU 7 a 9 s y en el núcleo 0 dispara el watchdog.
 - El firmware guarda structs en NVS (`settings.cpp`, `messages.cpp`): si cambias uno, cambia la clave o migra el tamaño.
 - Uso estimado: unas 130 mil invocaciones al mes por reloj (espera de 20 s), de 500 mil del plan gratuito.

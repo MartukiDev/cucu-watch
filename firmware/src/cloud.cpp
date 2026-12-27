@@ -354,7 +354,10 @@ void run(void*) {
       vTaskDelay(pdMS_TO_TICKS(100));
       continue;
     }
-    ok = ok && poll(supabase, alarm.ringing() ? RINGING_WAIT_S : std::min(next - ALARM_MARGIN_S, MAX_WAIT_S));
+    // Se vuelve a calcular: el clima o lo pendiente pudieron tardar varios segundos.
+    const int left = alarm_clock::secondsToNext(LOOKAHEAD_S) - ALARM_MARGIN_S;
+    if (ok && !alarm.ringing() && left <= 0) continue;
+    ok = ok && poll(supabase, alarm.ringing() ? RINGING_WAIT_S : std::min(left, MAX_WAIT_S));
     if (ok) {
       retry = POLL_RETRY_MIN_MS;
       vTaskDelay(pdMS_TO_TICKS(alarm.ringing() ? 50 : POLL_GAP_MS));

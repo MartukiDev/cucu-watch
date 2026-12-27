@@ -125,14 +125,18 @@ void Alarms::silence(uint32_t nowMs) {
 }
 
 int Alarms::secondsToNext(time_t nowUtc, int limit) const {
+  // La que toca ahora mismo cuenta como 0 hasta que update() la haga sonar.
+  constexpr int DUE_S = 2;
   int best = limit;
   for (const Reminder& r : reminders_) {
+    const time_t due = scheduledBetween(r, nowUtc - DUE_S, nowUtc);
+    if (due && !alreadyFired(r, due)) return 0;
     const time_t at = scheduledBetween(r, nowUtc + 1, nowUtc + limit);
     if (at) best = std::min(best, static_cast<int>(at - nowUtc));
   }
   for (const Reminder& s : snoozed_) {
     const time_t at = s.since;
-    if (at > nowUtc) best = static_cast<int>(std::min<time_t>(best, at - nowUtc));
+    if (at >= nowUtc - DUE_S) best = static_cast<int>(std::min<time_t>(best, std::max<time_t>(at - nowUtc, 0)));
   }
   return best;
 }
