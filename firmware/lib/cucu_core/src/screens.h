@@ -25,7 +25,7 @@ constexpr uint32_t WEATHER_MAX_AGE_MS = 90UL * 60 * 1000;
 bool isFresh(const Weather& weather, uint32_t nowMs);
 const char* weatherLabel(int wmoCode);
 
-Frame clockScreen(const tm& local, bool online);
+Frame clockScreen(const tm& local, bool online, const std::string& note = "");
 Frame weatherScreen(const Weather& weather);
 Frame waitingScreen(bool wifiConnected, bool hasCredentials);
 Frame portalScreen(const char* ssid, const char* ip);

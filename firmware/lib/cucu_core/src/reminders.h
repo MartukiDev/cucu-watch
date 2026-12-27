@@ -22,6 +22,7 @@ struct Reminder {
   uint8_t minute = 0;
   Repeat repeat = Repeat::Once;
   uint8_t weekdays = 0;  // lunes = 1 ... domingo = 64
+  bool paused = false;
   uint32_t since = 0;    // última edición (UTC): no suena por horarios anteriores
 };
 

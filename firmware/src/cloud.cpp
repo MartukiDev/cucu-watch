@@ -9,6 +9,7 @@
 
 #include "alarm.h"
 #include "https.h"
+#include "knob.h"
 #include "messages.h"
 #include "net.h"
 #include "settings.h"
@@ -132,6 +133,80 @@ bool reportAlarm(https::Session& supabase, const alarm_clock::Snapshot& alarm) {
   return true;
 }
 
+// Sube lo que se hizo con el encoder. false: reintentar.
+bool sendPending(https::Session& supabase) {
+  std::string id;
+  while (messages::nextReadToReport(id)) {
+    const int status = supabase.post("/functions/v1/ack", String("{\"message_id\":\"") + id.c_str() + "\",\"read\":true}",
+                                     10000, DEVICE).status;
+    if (status != 200 && status != 400 && status != 404) return false;  // 404: ya no existe
+    messages::readReported(id);
+  }
+  for (const cucu::Reminder& r : alarm_clock::pendingUpload()) {
+    char body[200];
+    snprintf(body, sizeof(body), "{\"create\":{\"id\":\"%s\",\"date\":\"%s\",\"time\":\"%02u:%02u\",\"repeat\":\"%s\"}}",
+             r.id.c_str(), cucu::formatDate(r.date).c_str(), r.hour, r.minute,
+             r.repeat == cucu::Repeat::Daily ? "diaria" : "una_vez");
+    const int status = supabase.post("/functions/v1/alarm", body, 10000, DEVICE).status;
+    if (status == 200) {
+      alarm_clock::uploaded(r.id);
+    } else if (status >= 400 && status < 500) {  // no la acepta (por ejemplo, ya hay 50): igual suena aquí
+      Serial.printf("Alarma no subida: %d\n", status);
+    } else {
+      return false;
+    }
+  }
+  for (const cucu::Reminder& r : alarm_clock::changesToUpload()) {
+    String body = String("{\"update\":{\"id\":\"") + r.id.c_str() + "\",\"paused\":" + (r.paused ? "true" : "false");
+    if (r.repeat == cucu::Repeat::Once) body += String(",\"date\":\"") + cucu::formatDate(r.date).c_str() + "\"";
+    const int status = supabase.post("/functions/v1/alarm", body + "}}", 10000, DEVICE).status;
+    if (status == 200 || status == 404) {  // 404: la borraron en la web
+      alarm_clock::changeUploaded(r);
+    } else if (status >= 400 && status < 500) {
+      Serial.printf("Cambio de alarma no subido: %d\n", status);
+    } else {
+      return false;
+    }
+  }
+  for (const cucu::Reminder& r : alarm_clock::removalsToUpload()) {
+    const int status = supabase.post("/functions/v1/alarm", String("{\"delete\":\"") + r.id.c_str() + "\"}", 10000, DEVICE).status;
+    if (status == 200) {
+      alarm_clock::removalUploaded(r.id);
+    } else if (status >= 400 && status < 500) {
+      Serial.printf("Borrado no subido: %d\n", status);
+    } else {
+      return false;
+    }
+  }
+  const settings::Change change = settings::pendingUpload();
+  if (change.fields) {
+    JsonDocument doc;
+    char time[8];
+    const auto clock = [&](int minutes) {
+      snprintf(time, sizeof(time), "%02u:%02u", static_cast<unsigned>(minutes / 60) % 24, static_cast<unsigned>(minutes % 60));
+      return String(time);
+    };
+    if (change.fields & settings::NIGHT_START) doc["night_start"] = clock(change.values.nightStart);
+    if (change.fields & settings::NIGHT_END) doc["night_end"] = clock(change.values.nightEnd);
+    if (change.fields & settings::NIGHT_DISPLAY_OFF) doc["night_display_off"] = change.values.nightDisplayOff;
+    if (change.fields & settings::DISPLAY_ON) {
+      doc["display_on"] = change.values.displayOn;
+      if (change.values.displayOn) doc["display_on_at"] = change.values.displayOnAt;
+    }
+    String body;
+    serializeJson(doc, body);
+    const int status = supabase.post("/functions/v1/settings", body, 10000, DEVICE).status;
+    if (status == 200) {
+      settings::uploaded(change.serial);
+    } else if (status >= 400 && status < 500) {
+      Serial.printf("Configuracion no subida: %d\n", status);
+    } else {
+      return false;
+    }
+  }
+  return true;
+}
+
 bool isNightNow() {
   const time_t now = time(nullptr);
   tm local;
@@ -187,6 +262,7 @@ void receiveReminders(JsonObjectConst sync) {
     r.hour = hour;
     r.minute = minute;
     r.weekdays = item["weekdays"] | 0;
+    r.paused = item["paused"] | false;
     r.since = item["since"] | 0u;
     reminders.push_back(std::move(r));
   }
@@ -194,7 +270,7 @@ void receiveReminders(JsonObjectConst sync) {
 }
 
 bool poll(https::Session& supabase, int waitSeconds) {
-  const String path = String("/functions/v1/pull?wait=") + waitSeconds + "&v=" + alarm_clock::version() +
+  const String path = String("/functions/v1/pull?wait=") + waitSeconds + "&v=" + alarm_clock::version() + "&paused=1" +
                       "&messages=" + (messages::isFull() ? "0" : "1");
   const https::Response response = supabase.get(path, (waitSeconds + 10) * 1000, DEVICE);
   JsonDocument doc;
@@ -226,7 +302,8 @@ void run(void*) {
       vTaskDelay(pdMS_TO_TICKS(1000));
       continue;
     }
-    bool ok = reportAlarm(supabase, alarm);
+    bool ok = (!alarm.ringing() && next <= ALARM_MARGIN_S) || sendPending(supabase);
+    ok = ok && reportAlarm(supabase, alarm);
     if (ok && !alarm.ringing() && next <= ALARM_MARGIN_S) {  // por sonar: deja libre la conexión
       vTaskDelay(pdMS_TO_TICKS(100));
       continue;

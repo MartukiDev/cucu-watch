@@ -56,6 +56,85 @@ test("ACK inválido o desconocido", async () => {
   assert.equal(await ack("00000000-0000-0000-0000-000000000000"), 404);
 });
 
+test("marcar como leído guarda la primera hora, incluso si se perdió el ACK", async () => {
+  const id = await send("leer");
+  const state = async () => (await emisor.from("messages").select("status, delivered_at, read_at").eq("id", id).single()).data;
+  const read = () => fetch(`${url}/functions/v1/ack`, {
+    method: "POST", headers: device, body: JSON.stringify({ message_id: id, read: true }),
+  });
+  assert.equal((await state()).read_at, null);
+  assert.equal((await read()).status, 200);
+  const first = await state();
+  assert.equal(first.status, "entregado");
+  assert.ok(first.delivered_at && first.read_at);
+  assert.equal((await read()).status, 200);
+  assert.deepEqual(await state(), first);
+});
+
+test("una alarma puesta en el reloj queda privada, a nombre de la dueña", async () => {
+  const duena = createClient(url, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, { auth: { persistSession: false } });
+  assert.ifError((await duena.auth.signInWithPassword({ email: "duena@cucu.local", password: "cucu-local-123" })).error);
+  const create = async (alarm, headers = device) =>
+    (await fetch(`${url}/functions/v1/alarm`, { method: "POST", headers, body: JSON.stringify({ create: alarm }) })).status;
+  const alarm = { id: crypto.randomUUID(), date: "2099-01-01", time: "07:05", repeat: "diaria" };
+  assert.equal(await create(alarm, {}), 401);
+  assert.equal(await create(alarm), 200);
+  const { sync } = (await pull("wait=0&v=0")).body;
+  assert.equal(sync.reminders.find((r) => r.id === alarm.id).time, "07:05");
+  assert.equal(await create(alarm), 200, "repetirla no la duplica");
+  assert.equal((await pull("wait=0&v=0")).body.sync.version, sync.version, "ni vuelve a sincronizar");
+  const { data: [saved] } = await duena.from("reminders").select("text, shared, repeat").eq("id", alarm.id);
+  assert.deepEqual(saved, { text: null, shared: false, repeat: "diaria" });
+  assert.deepEqual((await emisor.from("reminders").select("id").eq("id", alarm.id)).data, []);
+  for (const bad of [{ id: "x" }, { date: "ayer" }, { time: "25:00" }, { repeat: "semanal" }])
+    assert.equal(await create({ ...alarm, ...bad }), 400);
+  assert.ifError((await duena.from("reminders").delete().eq("id", alarm.id)).error);
+});
+
+test("el reloj apaga y prende alarmas, y solo ve las pausadas si las pide", async () => {
+  const update = async (alarm) =>
+    (await fetch(`${url}/functions/v1/alarm`, { method: "POST", headers: device, body: JSON.stringify({ update: alarm }) })).status;
+  const { data: { id }, error } = await emisor.from("reminders")
+    .insert({ device_id: "cucu-001", local_date: "2099-01-01", local_time: "09:00" }).select("id").single();
+  assert.ifError(error);
+  const find = async (query) => (await pull(`wait=0&v=0${query}`)).body.sync.reminders.find((r) => r.id === id);
+  assert.equal((await find("&paused=1")).paused, undefined);
+  assert.equal(await update({ id, paused: true }), 200);
+  assert.equal(await find(""), undefined, "el firmware anterior no la recibe");
+  assert.equal((await find("&paused=1")).paused, true);
+  assert.equal(await update({ id, paused: false, date: "2099-02-02" }), 200);
+  assert.equal((await find("")).date, "2099-02-02");
+  assert.equal(await update({ id, paused: "no" }), 400);
+  assert.equal(await update({ id, paused: true, date: "ayer" }), 400);
+  assert.equal(await update({ id: crypto.randomUUID(), paused: true }), 404);
+  const remove = async (headers) =>
+    (await fetch(`${url}/functions/v1/alarm`, { method: "POST", headers, body: JSON.stringify({ delete: id }) })).status;
+  assert.equal(await remove({}), 401);
+  assert.equal(await remove(device), 200);
+  assert.deepEqual((await emisor.from("reminders").select("id").eq("id", id)).data, []);
+  assert.equal(await remove(device), 200, "borrarla otra vez no es un error");
+});
+
+test("el reloj cambia la configuración, solo los campos enviados", async () => {
+  const change = async (body, headers = device) =>
+    (await fetch(`${url}/functions/v1/settings`, { method: "POST", headers, body: JSON.stringify(body) })).status;
+  const columns = "night_start, night_end, night_display_off, display_on, display_on_at";
+  const read = async () => (await emisor.from("device_settings").select(columns).single()).data;
+  const before = await read();
+  assert.equal(await change({ night_start: "22:15" }, {}), 401);
+  assert.equal(await change({ night_start: "22:15" }), 200);
+  assert.deepEqual(await read(), { ...before, night_start: "22:15:00" });
+  assert.equal(await change({ display_on: false }), 200);
+  assert.equal((await read()).display_on, false);
+  const at = Math.floor(Date.now() / 1000) - 600;
+  assert.equal(await change({ display_on: true, display_on_at: at }), 200);
+  assert.equal(Date.parse((await read()).display_on_at), at * 1000);
+  for (const bad of [{}, { night_end: "24:00" }, { night_display_off: 1 }, { city_name: "x" }])
+    assert.equal(await change(bad), 400);
+  const { night_start, night_end, night_display_off } = before;
+  await emisor.from("device_settings").update({ night_start, night_end, night_display_off }).eq("device_id", "cucu-001");
+});
+
 test("con la cola llena no entrega mensajes", async () => {
   const id = await send("espera");
   assert.deepEqual((await pull("wait=0&messages=0")).body, {});

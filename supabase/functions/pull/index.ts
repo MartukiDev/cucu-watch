@@ -3,6 +3,7 @@
 //   message: siguiente mensaje pendiente (se repite hasta el ACK)
 //   sync:    recordatorios activos, si la versión del dispositivo (v) no es la actual
 //   stop:    id de la alarma que alguien pidió apagar desde la web
+// paused=1: incluye los recordatorios pausados, marcados con paused.
 // messages=0: el dispositivo tiene su cola llena; los mensajes siguen pendientes aquí.
 import { db, json, serveDevice } from "../_shared/device.ts";
 
@@ -17,7 +18,10 @@ serveDevice("GET", async (req, deviceId) => {
     return Number.isFinite(value) ? value : fallback;
   };
   const deadline = Date.now() + 1000 * Math.min(Math.max(number("wait", MAX_WAIT_S)!, 0), MAX_WAIT_S);
-  const query = { p_device: deviceId, p_version: number("v", null), p_messages: params.get("messages") !== "0" };
+  const query = {
+    p_device: deviceId, p_version: number("v", null),
+    p_messages: params.get("messages") !== "0", p_paused: params.get("paused") === "1",
+  };
 
   const seen = await db.from("devices").update({ last_seen: new Date().toISOString() }).eq("id", deviceId);
   if (seen.error) throw seen.error;

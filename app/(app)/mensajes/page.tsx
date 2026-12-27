@@ -1,4 +1,4 @@
-import { Check, Clock } from "lucide-react";
+import { Check, CheckCheck, Clock } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AutoRefresh } from "@/components/auto-refresh";
@@ -10,7 +10,23 @@ import { Composer } from "./composer";
 export const metadata: Metadata = { title: "Mensajes" };
 
 const PAGE_SIZE = 30;
-type Message = { id: string; text: string; status: "pendiente" | "entregado"; created_at: string };
+type Message = { id: string; text: string; status: "pendiente" | "entregado"; read_at: string | null; created_at: string };
+
+const STATES = {
+  pendiente: { label: "Pendiente", Icon: Clock },
+  entregado: { label: "Entregado", Icon: Check },
+  leido: { label: "Leído", Icon: CheckCheck },
+};
+
+function MessageState({ message }: { message: Message }) {
+  const { label, Icon } = STATES[message.read_at ? "leido" : message.status];
+  return (
+    <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+      <Icon aria-hidden className="size-4" />
+      {label}, {formatDateTime(message.created_at)}
+    </p>
+  );
+}
 
 export default async function MessagesPage({ searchParams }: { searchParams: Promise<{ ver?: string }> }) {
   const requested = Number((await searchParams).ver);
@@ -18,7 +34,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
   const supabase = await createClient();
   const [profile, { data, error }] = await Promise.all([
     getProfile(),
-    supabase.from("messages").select("id, text, status, created_at")
+    supabase.from("messages").select("id, text, status, read_at, created_at")
       .order("seq", { ascending: false }).limit(limit + 1).returns<Message[]>(),
   ]);
   if (error) throw new Error("No se pudieron cargar los mensajes", { cause: error });
@@ -36,12 +52,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
           {messages.map((message) => (
             <li key={message.id} className="grid gap-1.5 py-4 first:pt-0">
               <p className="break-words whitespace-pre-wrap">{message.text}</p>
-              <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                {message.status === "entregado"
-                  ? <Check aria-hidden className="size-4" />
-                  : <Clock aria-hidden className="size-4" />}
-                {message.status === "entregado" ? "Entregado" : "Pendiente"}, {formatDateTime(message.created_at)}
-              </p>
+              <MessageState message={message} />
             </li>
           ))}
         </ul>

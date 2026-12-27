@@ -8,12 +8,18 @@ enviados desde una web. Es un regalo: un solo reloj y dos cuentas, `emisor` (qui
 - `cucuprompt.md`: requisitos originales y lo que quedó fuera de alcance.
 - `README.md`: instalación, conexiones, pruebas, Supabase, Vercel y comportamiento ante cortes.
 
-## Estado (26 de diciembre de 2026)
+## Estado (27 de diciembre de 2026)
 
 **Web publicada:** <https://cucu.martojs.cl>, en Vercel, con un subdominio del portafolio del usuario.
 
 Las 6 fases están programadas y en `main`. La placa y el Supabase real tienen la última versión.
 Las fases 1 a 5 fueron probadas por el usuario en la placa.
+
+Encoder con menú: Reloj, Mensajes, Pomodoro y Configuración (`menu.cpp`). Probado por el usuario en la placa el 27 de
+diciembre, junto con posponer, pomodoro y borrar alarmas.
+
+Entregas acordadas: 1) posponer, pomodoro y borrar alarmas (lista); 2) respuestas predeterminadas editables en la
+web y cuenta regresiva creada por cualquiera de los dos; 3) melodías RTTTL desde la web, elegibles por alarma.
 
 Pendiente, sin confirmar por el usuario:
 - Iniciar sesión con las dos cuentas en la web publicada y mandar un mensaje. Ya se comprobó que carga con HTTPS,
@@ -34,7 +40,7 @@ Ideas conversadas, no implementadas:
 |---|---|
 | `app/`, `components/`, `lib/` | Web: Next.js (App Router, `proxy.ts`), React, Tailwind, shadcn sobre Base UI |
 | `supabase/migrations/` | Esquema, RLS y funciones SQL (`device_poll`, `current_alarm`, `set_display`) |
-| `supabase/functions/` | `pull` (long-poll), `ack`, `alarm`. Autentican al reloj con `x-device-id` y `x-device-token` |
+| `supabase/functions/` | `pull` (long-poll), `ack`, `alarm`, `settings`. Autentican al reloj con `x-device-id` y `x-device-token` |
 | `firmware/lib/cucu_core/` | Lógica pura en C++17, probada en el computador |
 | `firmware/src/` | Tareas: `net` (WiFi, hora, portal), `cloud` (Supabase, clima), `sound`, y la pantalla en `loop()` |
 | `shared/*.json` | Casos que deben cumplir por igual TypeScript y C++ |
@@ -47,7 +53,11 @@ Ideas conversadas, no implementadas:
 - Los recordatorios de `duena` son privados por defecto. Eso lo garantiza RLS, no la interfaz. Si suena uno privado,
   `emisor` ve "Alarma sonando" sin el texto.
 - Los mensajes no suenan de noche; las alarmas suenan siempre. Con la pantalla apagada de noche, los mensajes esperan.
-- "Entregado" significa que el reloj recibió y guardó el mensaje, no que alguien lo leyó.
+- "Entregado" significa que el reloj recibió y guardó el mensaje. "Leído" (`messages.read_at`), que alguien presionó el
+  encoder al verlo; solo lo escribe el reloj, por `ack`.
+- Lo que se hace en el reloj vale de inmediato y se sube después (`sendPending`). Mientras, vive en NVS (`nuevas` y
+  `cambios`) y `sync` no lo pisa. Las alarmas creadas ahí quedan a nombre de `duena`, privadas.
+- El encoder usa GPIO 26 para DT, no 33. Su lógica pura está en `knob.h` y `lists.h`.
 - Los datos para el reloj se envían solo si cambió `devices.sync_version`. El firmware instalado puede ser más antiguo que
   el servidor: mantén compatibles las respuestas de `pull`.
 - La tarea `nube` corre en el **núcleo 1**: el TLS ocupa la CPU 7 a 9 s y en el núcleo 0 dispara el watchdog.
@@ -72,7 +82,7 @@ cd firmware && pio run -e cucu -t upload
 ## Desplegar
 
 1. `supabase db push --dry-run` y luego `supabase db push`. Nunca con el seed: es solo local.
-2. `supabase functions deploy pull ack alarm --use-api`.
+2. `supabase functions deploy pull ack alarm settings --use-api`.
 3. Firmware, si cambió, después del servidor.
 4. Web: push a `main`; Vercel publica en <https://cucu.martojs.cl>. Comprueba ahí que el cambio llegó.
 

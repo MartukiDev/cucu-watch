@@ -22,6 +22,10 @@ constexpr Note MESSAGE[] = {{784, 180}, {0, 40}, {659, 320}, {0, 160}, {784, 180
 constexpr Note ALARM[] = {{1047, 120}, {0, 30}, {1319, 120}, {0, 30}, {1568, 120}, {0, 30},
                           {2093, 240}, {0, 120}, {1568, 120}, {0, 30}, {2093, 320}, {0, 500}};
 
+// Dos toques cortos y uno largo, dos veces: cambio de etapa.
+constexpr Note POMODORO[] = {{1319, 100}, {0, 60}, {1319, 100}, {0, 60}, {1760, 350}, {0, 250},
+                             {1319, 100}, {0, 60}, {1319, 100}, {0, 60}, {1760, 350}};
+
 QueueHandle_t requests;
 
 // Espera la duración de la nota; true si llegó otra orden.
@@ -45,6 +49,7 @@ void run(void*) {
     Melody melody;
     xQueueReceive(requests, &melody, portMAX_DELAY);
     if (melody == Melody::Message) playNotes(MESSAGE);
+    if (melody == Melody::Pomodoro) playNotes(POMODORO);
     if (melody == Melody::Alarm) while (playNotes(ALARM)) {}
     ledcWriteTone(CHANNEL, 0);
   }

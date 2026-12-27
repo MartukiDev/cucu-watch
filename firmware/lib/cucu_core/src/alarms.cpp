@@ -14,13 +14,55 @@ uint32_t hashOf(const std::string& id) {  // FNV-1a
 
 void Alarms::setReminders(std::vector<Reminder> reminders) {
   reminders_ = std::move(reminders);
+  dropOrphanSnoozes();
   if (state_ == State::Idle) return;
   const bool exists = std::any_of(reminders_.begin(), reminders_.end(),
-                                  [&](const Reminder& r) { return r.id == current_.id; });
+                                  [&](const Reminder& r) { return r.id == current_.id && !r.paused; });
   if (!exists) state_ = State::Idle;
 }
 
+// Si la borraron o la apagaron, tampoco vuelve a sonar.
+void Alarms::dropOrphanSnoozes() {
+  snoozed_.erase(std::remove_if(snoozed_.begin(), snoozed_.end(), [&](const Reminder& s) {
+    return std::none_of(reminders_.begin(), reminders_.end(), [&](const Reminder& r) { return r.id == s.id && !r.paused; });
+  }), snoozed_.end());
+}
+
+void Alarms::restoreSnoozed(std::vector<Reminder> snoozed) {
+  snoozed_ = std::move(snoozed);
+  dropOrphanSnoozes();
+}
+
+time_t Alarms::snooze(time_t nowUtc) {
+  if (state_ != State::Ringing) return 0;
+  cancelSnooze(current_.id);
+  Reminder later = current_;
+  later.since = (nowUtc + SNOOZE_S + 30) / 60 * 60;
+  snoozed_.push_back(later);
+  state_ = State::Idle;
+  return later.since;
+}
+
+void Alarms::cancelSnooze(const std::string& id) {
+  snoozed_.erase(std::remove_if(snoozed_.begin(), snoozed_.end(), [&](const Reminder& s) { return s.id == id; }),
+                 snoozed_.end());
+}
+
+time_t Alarms::snoozedUntil(const std::string& id) const {
+  for (const Reminder& s : snoozed_)
+    if (s.id == id) return s.since;
+  return 0;
+}
+
+void Alarms::ring(const Reminder& reminder, time_t at, uint32_t nowMs) {
+  current_ = reminder;
+  scheduledAt_ = at;
+  state_ = State::Ringing;
+  stateSince_ = shownSince_ = nowMs;
+}
+
 time_t Alarms::scheduledBetween(const Reminder& reminder, time_t from, time_t to) const {
+  if (reminder.paused) return 0;
   // El rango es corto, pero puede cruzar la medianoche o un cambio de hora.
   for (time_t probe = from - 86400; probe <= to + 86400; probe += 43200) {
     tm local;
@@ -47,6 +89,15 @@ bool Alarms::update(time_t nowUtc, uint32_t nowMs) {
   }
   if (state_ == State::Visible && nowMs - stateSince_ >= AFTER_RING_MS) state_ = State::Idle;
 
+  for (const Reminder& s : snoozed_) {
+    if (static_cast<time_t>(s.since) > nowUtc) continue;
+    const Reminder due = s;
+    cancelSnooze(due.id);
+    if (nowUtc - static_cast<time_t>(due.since) > LATE_LIMIT_S) return false;  // hubo un corte largo
+    ring(due, due.since, nowMs);
+    return true;
+  }
+
   const Reminder* next = nullptr;
   time_t nextAt = 0;
   for (const Reminder& r : reminders_) {
@@ -59,10 +110,7 @@ bool Alarms::update(time_t nowUtc, uint32_t nowMs) {
   }
   if (!next) return false;
 
-  current_ = *next;
-  scheduledAt_ = nextAt;
-  state_ = State::Ringing;
-  stateSince_ = shownSince_ = nowMs;
+  ring(*next, nextAt, nowMs);
   fired_.erase(std::remove_if(fired_.begin(), fired_.end(),
                               [&](const Fired& f) { return f.at + 2 * LATE_LIMIT_S < static_cast<uint32_t>(nowUtc); }),
                fired_.end());
@@ -81,6 +129,10 @@ int Alarms::secondsToNext(time_t nowUtc, int limit) const {
   for (const Reminder& r : reminders_) {
     const time_t at = scheduledBetween(r, nowUtc + 1, nowUtc + limit);
     if (at) best = std::min(best, static_cast<int>(at - nowUtc));
+  }
+  for (const Reminder& s : snoozed_) {
+    const time_t at = s.since;
+    if (at > nowUtc) best = static_cast<int>(std::min<time_t>(best, at - nowUtc));
   }
   return best;
 }

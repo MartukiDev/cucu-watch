@@ -47,6 +47,8 @@ struct Reader {
   }
 };
 
+constexpr uint8_t PAUSED_BIT = 4;  // junto a la repetición: lo guardado antes se sigue leyendo
+
 void putText(std::string& out, const std::string& text) {
   const size_t size = std::min(text.size(), MAX_TEXT);
   put<uint8_t>(out, size);
@@ -110,7 +112,7 @@ std::string serialize(const std::vector<Reminder>& reminders, uint32_t version) 
     put<uint8_t>(out, r.date.day);
     put(out, r.hour);
     put(out, r.minute);
-    put(out, static_cast<uint8_t>(r.repeat));
+    put<uint8_t>(out, static_cast<uint8_t>(r.repeat) | (r.paused ? PAUSED_BIT : 0));
     put(out, r.weekdays);
     put(out, r.since);
   }
@@ -130,7 +132,9 @@ bool deserialize(const std::string& bytes, std::vector<Reminder>& reminders, uin
     r.date.day = in.get<uint8_t>();
     r.hour = in.get<uint8_t>();
     r.minute = in.get<uint8_t>();
-    r.repeat = static_cast<Repeat>(in.get<uint8_t>() & 3);
+    const uint8_t repeat = in.get<uint8_t>();
+    r.repeat = static_cast<Repeat>(repeat & 3);
+    r.paused = repeat & PAUSED_BIT;
     r.weekdays = in.get<uint8_t>();
     r.since = in.get<uint32_t>();
   }

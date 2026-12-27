@@ -7,9 +7,12 @@
 #include <fstream>
 
 #include "alarms.h"
+#include "knob.h"
+#include "lists.h"
 #include "lcd_text.h"
 #include "night.h"
 #include "pages.h"
+#include "pomodoro.h"
 #include "rotation.h"
 #include "screens.h"
 #include "wifi_policy.h"
@@ -405,6 +408,218 @@ void test_wifi_portal_has_a_limit() {
   TEST_ASSERT_EQUAL(WifiPolicy::PORTAL_MAX_MS, closedAt);
 }
 
+static int turnThrough(Quadrature& q, std::initializer_list<int> states) {
+  int clicks = 0;
+  for (int s : states) clicks += q.update(s & 2, s & 1);
+  return clicks;
+}
+
+void test_quadrature() {
+  Quadrature q;  // secuencias capturadas del encoder real
+  TEST_ASSERT_EQUAL(1, turnThrough(q, {1, 0, 2, 3}));
+  TEST_ASSERT_EQUAL(-1, turnThrough(q, {2, 0, 1, 3}));
+  TEST_ASSERT_EQUAL(0, turnThrough(q, {1, 3, 1, 3}));                    // rebote sin girar
+  TEST_ASSERT_EQUAL(1, turnThrough(q, {1, 3, 1, 0, 1, 0, 2, 3, 2, 3}));  // clic con rebotes
+  TEST_ASSERT_EQUAL(0, turnThrough(q, {1, 0, 1, 3}));                    // se arrepintió a medio camino
+  TEST_ASSERT_EQUAL(3, turnThrough(q, {1, 0, 2, 3, 1, 0, 2, 3, 1, 0, 2, 3}));
+}
+
+void test_snooze() {
+  const time_t nine = wallClockToUtc({2026, 12, 26}, 9, 0);
+  Alarms a;
+  a.setReminders({reminder("a", "2026-12-26", 9, 0)});
+  TEST_ASSERT_EQUAL(0, a.snooze(nine));  // no hay nada sonando
+  TEST_ASSERT_TRUE(a.update(nine, 0));
+  TEST_ASSERT_EQUAL(nine + 300, a.snooze(nine + 12));
+  TEST_ASSERT_TRUE(a.state() == Alarms::State::Idle);
+  TEST_ASSERT_FALSE(a.update(nine + 13, 13000));  // no vuelve a sonar de inmediato
+  TEST_ASSERT_EQUAL(20, a.secondsToNext(nine + 280, 50));
+  Alarms rebooted;  // un corte de luz no la pierde
+  rebooted.setReminders({reminder("a", "2026-12-26", 9, 0)});
+  rebooted.restoreFired(a.fired());
+  rebooted.restoreSnoozed(a.snoozed());
+  TEST_ASSERT_FALSE(rebooted.update(nine + 299, 0));
+  TEST_ASSERT_TRUE(rebooted.update(nine + 301, 2000));
+  TEST_ASSERT_EQUAL(nine + 300, rebooted.scheduledAt());
+  TEST_ASSERT_EQUAL(0, rebooted.snoozedUntil("a"));
+  TEST_ASSERT_EQUAL(nine + 600, rebooted.snooze(nine + 310));  // se puede posponer otra vez
+  Alarms late;
+  late.setReminders({reminder("a", "2026-12-26", 9, 0)});
+  late.restoreFired(a.fired());
+  late.restoreSnoozed(a.snoozed());
+  TEST_ASSERT_FALSE(late.update(nine + 601, 0));  // muy tarde
+  TEST_ASSERT_EQUAL(0, late.snoozed().size());
+  a.setReminders({});  // la borraron
+  TEST_ASSERT_FALSE(a.update(nine + 300, 300000));
+}
+
+void test_pomodoro() {
+  using Event = Pomodoro::Event;
+  Pomodoro p;
+  TEST_ASSERT_TRUE(p.update(0) == Event::None);
+  const uint32_t t = 4294967000u;  // millis() da la vuelta en medio
+  p.start(25, 5, t);
+  EQ("Trabajo 25:00", p.summary());
+  p.update(t + 60000);
+  EQ("       24:00        ", p.screen("Pausar").row(1));
+  p.togglePause(t + 60000);
+  TEST_ASSERT_TRUE(p.update(t + 9000000) == Event::None);
+  EQ("En pausa 24:00", p.summary());
+  p.togglePause(t + 9000000);
+  uint32_t now = t + 9000000;
+  TEST_ASSERT_TRUE(p.update(now += 24 * 60000) == Event::StartRest);
+  EQ("Descanso         1/4", p.screen("Pausar").row(0));
+  TEST_ASSERT_TRUE(p.update(now += 150000) == Event::None);
+  EQ("\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF..........", p.screen("Pausar").row(2));
+  TEST_ASSERT_TRUE(p.update(now += 150000) == Event::StartWork);
+  for (int i = 0; i < 2; ++i) {
+    TEST_ASSERT_TRUE(p.update(now += 25 * 60000) == Event::StartRest);
+    TEST_ASSERT_TRUE(p.update(now += 5 * 60000) == Event::StartWork);
+  }
+  TEST_ASSERT_TRUE(p.update(now += 25 * 60000) == Event::Finished);
+  TEST_ASSERT_FALSE(p.active());
+}
+
+void test_clicks() {
+  ClickCounter c;
+  TEST_ASSERT_EQUAL(0, c.take(1000));
+  c.press(1000);
+  TEST_ASSERT_EQUAL(0, c.take(1499));
+  TEST_ASSERT_EQUAL(1, c.take(1500));
+  TEST_ASSERT_FALSE(c.pending());
+  c.press(5000);
+  c.press(5300);
+  TEST_ASSERT_EQUAL(0, c.take(5600));
+  c.press(5650);
+  TEST_ASSERT_EQUAL(3, c.take(5650));  // la tercera no espera
+  TEST_ASSERT_EQUAL(0, c.take(9000));
+}
+
+void test_rotation_step() {
+  Rotation r;
+  r.restart(0);
+  r.step(1, 0, true, 6000);
+  TEST_ASSERT_TRUE(r.current() == Screen::Weather);
+  r.step(1, 0, true, 6000);
+  TEST_ASSERT_TRUE(r.current() == Screen::Message);
+  r.step(1, 0, true, 6000);
+  TEST_ASSERT_TRUE(r.current() == Screen::Clock);
+  r.step(-1, 0, true, 0);  // sin mensaje se salta
+  TEST_ASSERT_TRUE(r.current() == Screen::Weather);
+  r.restart(0);
+  r.step(1, 0, false, 0);
+  TEST_ASSERT_TRUE(r.current() == Screen::Clock);
+}
+
+void test_list_screen() {
+  const std::vector<Row> rows = {{"Reloj", ""}, {"Mensajes", "2"}, {"Configuración", ""}, {"Salir", ""}};
+  Frame f = listScreen("Menú", rows, 0);
+  EQ("Men\x04             1/4", f.row(0));
+  EQ("> Reloj             ", f.row(1));
+  EQ("  Mensajes         2", f.row(2));
+  f = listScreen("Menú", rows, 3);
+  EQ("> Salir             ", f.row(3));
+  EQ("  Mensajes         2", f.row(1));
+  f = listScreen("x", {{std::string(30, 'a'), "S\u00ed"}}, 0);
+  EQ("> aaaaaaaaaaaaaaa S\x02", f.row(1));  // el valor nunca se tapa
+}
+
+void test_toggle_alarm() {
+  const time_t now = wallClockToUtc({2026, 12, 26}, 10, 0);
+  Reminder r = reminder("a", "2026-12-26", 9, 0);  // ya sonó hoy
+  TEST_ASSERT_FALSE(isOn(r, now));
+  EQ("09:00 26/12", alarmRow(r, now).label);
+  r = toggled(r, now);
+  EQ("2026-12-27", formatDate(r.date));
+  EQ("09:00 Mañana", alarmRow(r, now).label);
+  EQ("Sí", alarmRow(r, now).value);
+  r = toggled(r, now);
+  TEST_ASSERT_TRUE(r.paused);
+  EQ("No", alarmRow(r, now).value);
+  r = toggled(r, now);  // aún no pasa: conserva la fecha
+  EQ("2026-12-27", formatDate(r.date));
+  Reminder weekly = reminder("b", "2026-12-01", 7, 30, Repeat::Weekly);
+  weekly.weekdays = 31;
+  EQ("07:30 LMXJV--", alarmRow(weekly, now).label);
+  weekly.text = toLcd("Tomar té");
+  EQ("> 07:30 Tomar t\x01  S\x02", listScreen("x", {alarmRow(weekly, now)}, 0).row(1));
+}
+
+void test_paused_alarm() {
+  const time_t nine = wallClockToUtc({2026, 12, 26}, 9, 0);
+  Reminder r = reminder("a", "2026-12-01", 9, 0, Repeat::Daily);
+  Alarms a;
+  a.setReminders({r});
+  TEST_ASSERT_TRUE(a.update(nine, 0));
+  r.paused = true;
+  a.setReminders({r});  // la pausaron mientras sonaba
+  TEST_ASSERT_TRUE(a.state() == Alarms::State::Idle);
+  TEST_ASSERT_FALSE(a.update(nine + 86400, 0));
+  TEST_ASSERT_EQUAL(60, a.secondsToNext(nine - 30, 60));
+  std::vector<Reminder> loaded;
+  uint32_t version = 0;
+  TEST_ASSERT_TRUE(deserialize(serialize({r}, 1), loaded, version));
+  TEST_ASSERT_TRUE(loaded[0].paused && loaded[0].repeat == Repeat::Daily);
+}
+
+void test_alarm_editor() {
+  TimeEditor e;
+  e.start("Nueva alarma", 7, 0, true);
+  EQ("      [07]: 00      ", e.screen().row(1));
+  e.turn(-8, false);
+  TEST_ASSERT_EQUAL(23, e.hour());
+  TEST_ASSERT_FALSE(e.next());
+  e.turn(-1, false);
+  TEST_ASSERT_EQUAL(59, e.minute());
+  e.turn(1, true);
+  TEST_ASSERT_EQUAL(0, e.minute());
+  e.turn(3, false);
+  e.turn(1, true);
+  TEST_ASSERT_EQUAL(5, e.minute());
+  e.turn(2, false);
+  e.turn(-1, true);
+  TEST_ASSERT_EQUAL(5, e.minute());
+  EQ("       23 :[05]     ", e.screen().row(1));
+  TEST_ASSERT_FALSE(e.next());
+  EQ("     [Una vez]      ", e.screen().row(2));
+  e.turn(1, false);
+  TEST_ASSERT_TRUE(e.daily());
+  EQ("Presiona: guardar   ", e.screen().row(3));
+  TEST_ASSERT_TRUE(e.next());
+  e.start("Noche desde", 23, 0, false);  // sin repetición termina en los minutos
+  TEST_ASSERT_FALSE(e.next());
+  EQ("Presiona: guardar   ", e.screen().row(3));
+  EQ("                    ", e.screen().row(2));
+  TEST_ASSERT_TRUE(e.next());
+}
+
+void test_next_date() {
+  bool tomorrow = false;
+  const time_t evening = wallClockToUtc({2026, 12, 31}, 22, 30);
+  EQ("2026-12-31", formatDate(nextDateFor(evening, 22, 31, tomorrow)));
+  TEST_ASSERT_FALSE(tomorrow);
+  EQ("2027-01-01", formatDate(nextDateFor(evening, 22, 30, tomorrow)));  // este minuto ya empezó
+  TEST_ASSERT_TRUE(tomorrow);
+  EQ("2026-09-06", formatDate(nextDateFor(wallClockToUtc({2026, 9, 5}, 23, 50), 7, 0, tomorrow)));  // cambio de hora
+}
+
+void test_dismissed_alarm() {
+  const time_t nine = wallClockToUtc({2026, 12, 26}, 9, 0);
+  Alarms a;
+  a.setReminders({reminder("a", "2026-12-26", 9, 0)});
+  TEST_ASSERT_TRUE(a.update(nine, 0));
+  a.silence(1000);
+  a.dismiss();
+  TEST_ASSERT_TRUE(a.state() == Alarms::State::Idle);
+  TEST_ASSERT_FALSE(a.update(nine + 2, 2000));  // no vuelve a sonar
+}
+
+void test_unread_and_silent() {
+  const Pages pages = paginate(std::string(100, 'x'));
+  EQ("Mensaje nuevo \x07  1/2", messageScreen(pages, 0, true).row(0));
+  EQ("Mensajes sin sonido ", clockScreen(at(1798286400), true, "Mensajes sin sonido").row(1));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_text);
@@ -428,6 +643,18 @@ int main() {
   RUN_TEST(test_reminder_storage);
   RUN_TEST(test_alarm_screen);
   RUN_TEST(test_shared_night_cases);
+  RUN_TEST(test_quadrature);
+  RUN_TEST(test_snooze);
+  RUN_TEST(test_pomodoro);
+  RUN_TEST(test_clicks);
+  RUN_TEST(test_rotation_step);
+  RUN_TEST(test_list_screen);
+  RUN_TEST(test_toggle_alarm);
+  RUN_TEST(test_paused_alarm);
+  RUN_TEST(test_alarm_editor);
+  RUN_TEST(test_next_date);
+  RUN_TEST(test_dismissed_alarm);
+  RUN_TEST(test_unread_and_silent);
   RUN_TEST(test_wifi_first_boot);
   RUN_TEST(test_wifi_slow_router);
   RUN_TEST(test_wifi_drop_and_portal_use);

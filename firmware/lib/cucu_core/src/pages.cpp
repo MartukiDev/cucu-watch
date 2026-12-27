@@ -40,9 +40,9 @@ Pages paginate(const std::string& text) {
   return pages;
 }
 
-Frame messageScreen(const Pages& pages, uint32_t elapsedMs) {
+Frame messageScreen(const Pages& pages, uint32_t elapsedMs, bool unread) {
   Frame frame;
-  frame.put(0, 0, "Mensaje ♥");
+  frame.put(0, 0, unread ? "Mensaje nuevo ♥" : "Mensaje ♥");
   if (pages.empty()) return frame;
   const size_t page = elapsedMs / PAGE_MS % pages.size();
   if (pages.size() > 1) frame.right(0, std::to_string(page + 1) + "/" + std::to_string(pages.size()));

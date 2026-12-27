@@ -423,3 +423,6 @@ verify_jwt = false
 
 [functions.alarm]
 verify_jwt = false
+
+[functions.settings]
+verify_jwt = false

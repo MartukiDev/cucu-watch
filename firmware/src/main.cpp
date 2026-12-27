@@ -7,8 +7,11 @@
 #include "cloud.h"
 #include "display.h"
 #include "input.h"
+#include "knob.h"
+#include "menu.h"
 #include "messages.h"
 #include "net.h"
+#include "notice.h"
 #include "pages.h"
 #include "rotation.h"
 #include "screens.h"
@@ -20,13 +23,113 @@ namespace {
 constexpr uint32_t INFO_MS = 15000;
 
 constexpr uint32_t MESSAGE_FIXED_MS = 60000;
+constexpr uint32_t MENU_MS = 45000;   // sin tocar el encoder, el menú se cierra y cancela lo que se editaba
+constexpr uint32_t AWAKE_MS = 15000;  // pantalla encendida a oscuras
 
 cucu::Rotation rotation;
 cucu::Pages lastMessage;
+bool lastUnread = false;
 bool messageFixed = false;  // recién llegado: no rota
 uint32_t messageSince = 0;
 bool infoVisible = false;
 uint32_t infoSince = 0;
+
+// Encoder
+uint32_t touchedAt = 0;
+bool awake = false;
+cucu::ClickCounter clicks;      // solo fuera del menú
+bool clickedLit = false;        // la pantalla ya estaba encendida en el primer clic
+bool clickedUnread = false;     // y mostraba un mensaje sin leer
+
+void loadLastMessage() {
+  const messages::Shown last = messages::shown(0);
+  lastMessage = cucu::paginate(last.text);
+  lastUnread = last.unread;
+}
+
+void backToClock() {
+  messageFixed = infoVisible = false;
+  loadLastMessage();  // pudo leerse en el menú
+  rotation.restart(millis());
+}
+
+void finishClicks(int count, bool timeSynced) {
+  if (count >= 3) {
+    if (!timeSynced) return;
+    menu::toggleDisplay();
+    awake = false;
+    return;
+  }
+  if (!clickedLit) return;  // a oscuras, un clic solo la enciende un momento
+  if (clickedUnread) {
+    messages::markRead(0);
+    backToClock();
+    return notice::show("Leído ♥");
+  }
+  if (notice::visible() || infoVisible) {  // tapan lo que hay debajo: solo se cierran
+    notice::hide();
+    infoVisible = false;
+    return;
+  }
+  if (!timeSynced) return;
+  backToClock();
+  menu::open();
+}
+
+void handleKnob(const input::State& keys, bool lit, bool timeSynced, bool weather) {
+  const uint32_t now = millis();
+  if (awake && now - touchedAt >= AWAKE_MS) awake = false;
+  if (menu::isOpen() && !menu::watchingPomodoro() && now - touchedAt >= MENU_MS) {
+    menu::close();
+    backToClock();
+  }
+  if (keys.knob()) {
+    const bool wasLit = lit || awake || notice::visible();
+    touchedAt = now;
+    awake = true;
+    const alarm_clock::Snapshot alarm = alarm_clock::snapshot();
+    if (alarm.active()) {
+      if (!keys.turn) {
+        alarm.ringing() ? alarm_clock::silence() : alarm_clock::dismiss();
+      } else if (const time_t until = alarm_clock::snooze()) {
+        tm local;
+        localtime_r(&until, &local);
+        char when[24];
+        strftime(when, sizeof(when), "Suena a las %H:%M", &local);
+        notice::show("Pospuesta 5 minutos", when);
+      }
+      return;
+    }
+    if (menu::isOpen()) {
+      if (keys.knobPress && notice::visible()) return notice::hide();
+      notice::hide();
+      if (keys.turn) menu::turn(keys.turn, keys.fastTurn);
+      if (keys.knobPress) menu::press();
+      if (keys.knobLongPress) menu::back();
+      if (!menu::isOpen()) {
+        backToClock();
+        awake = false;  // si apagaron la pantalla, que se apague
+      }
+      return;
+    }
+    if (keys.knobPress) {
+      if (!clicks.pending()) {
+        clickedLit = wasLit;
+        clickedUnread = lastUnread && !notice::visible() && !infoVisible &&
+                        (messageFixed || (timeSynced && rotation.current() == cucu::Screen::Message));
+      }
+      clicks.press(now);
+    } else if (wasLit && timeSynced && keys.knobLongPress) {
+      settings::setSilent(!settings::silent());
+      notice::show("Mensajes", settings::silent() ? "sin sonido" : "con sonido");
+    } else if (wasLit && timeSynced && keys.turn) {
+      notice::hide();
+      if (messageFixed || infoVisible) return backToClock();
+      rotation.step(keys.turn, now, weather, cucu::messageRotationMs(lastMessage));
+    }
+  }
+  if (const int count = clicks.take(now)) finishClicks(count, timeSynced);
+}
 
 cucu::Frame wifiResetScreen(int seconds) {
   cucu::Frame frame;
@@ -53,14 +156,15 @@ void updateMessages(bool alarmActive, bool night, bool dark) {
     messageSince = now;
     return;
   }
-  if (messageFixed && now - messageSince < MESSAGE_FIXED_MS) return;
+  if ((menu::isOpen() && !menu::watchingPomodoro()) || clicks.pending() || notice::visible() || (messageFixed && now - messageSince < MESSAGE_FIXED_MS)) return;
   std::string text;
   bool quiet = false;
   if (!(night && dark) && messages::takeNext(text, quiet)) {
-    lastMessage = cucu::paginate(text);
+    menu::close();
+    backToClock();
     messageFixed = true;
     messageSince = now;
-    if (!night && !quiet) sound::play(sound::Melody::Message);
+    if (!night && !quiet && !settings::silent()) sound::play(sound::Melody::Message);
   } else if (messageFixed) {
     messageFixed = false;
     rotation.restart(now);
@@ -72,7 +176,9 @@ cucu::Frame compose(const net::Status& status, const tm& local, const input::Sta
   if (alarm.active())
     return cucu::alarmScreen(cucu::paginate(alarm.text), alarm.hour, alarm.minute, alarm.elapsedMs);
   if (infoVisible) return infoScreen(status);
-  if (messageFixed) return cucu::messageScreen(lastMessage, millis() - messageSince);
+  if (notice::visible()) return notice::frame();
+  if (menu::isOpen()) return menu::screen(status);
+  if (messageFixed) return cucu::messageScreen(lastMessage, millis() - messageSince, lastUnread);
   if (!status.timeSynced) {  // nunca se muestra una hora sin confirmar por NTP
     return status.portalOpen ? cucu::portalScreen(net::PORTAL_SSID, net::PORTAL_IP)
                              : cucu::waitingScreen(status.connected, status.hasCredentials);
@@ -81,10 +187,12 @@ cucu::Frame compose(const net::Status& status, const tm& local, const input::Sta
   const cucu::Weather weather = cloud::weather();
   switch (rotation.update(now, cucu::isFresh(weather, now), cucu::messageRotationMs(lastMessage))) {
     case cucu::Screen::Weather: return cucu::weatherScreen(weather);
-    case cucu::Screen::Message: return cucu::messageScreen(lastMessage, rotation.elapsed(now));
+    case cucu::Screen::Message: return cucu::messageScreen(lastMessage, rotation.elapsed(now), lastUnread);
     case cucu::Screen::Clock: break;
   }
-  return cucu::clockScreen(local, status.connected);
+  const std::string pomodoro = menu::pomodoroSummary();
+  return cucu::clockScreen(local, status.connected,
+                           !pomodoro.empty() ? pomodoro : settings::silent() ? "Mensajes sin sonido" : "");
 }
 
 }  // namespace
@@ -97,7 +205,7 @@ void setup() {
   input::begin();
   messages::begin();
   alarm_clock::begin(!settings::begin());
-  lastMessage = cucu::paginate(messages::last());
+  loadLastMessage();
   net::begin();
   cloud::begin();
   display::begin();
@@ -114,7 +222,6 @@ void loop() {
   if (infoVisible && millis() - infoSince >= INFO_MS) infoVisible = false;
   const net::Status status = net::status();
   if (status.timeSynced) alarm_clock::update();
-  const alarm_clock::Snapshot alarm = alarm_clock::snapshot();
 
   const time_t utc = time(nullptr);
   tm local;
@@ -123,9 +230,14 @@ void loop() {
   const int minute = local.tm_hour * 60 + local.tm_min;
   const bool night = status.timeSynced && cucu::isNight(config, minute);
   const bool dark = status.timeSynced && cucu::isDark(config, utc, minute);
+  const bool lit = !dark || alarm_clock::snapshot().active() || messageFixed || infoVisible || menu::isOpen();
+  handleKnob(keys, lit, status.timeSynced, cucu::isFresh(cloud::weather(), millis()));
+  const alarm_clock::Snapshot alarm = alarm_clock::snapshot();
+  menu::updatePomodoro(alarm.active());
   updateMessages(alarm.active(), night, dark);
 
   display::show(compose(status, local, keys, alarm));
-  display::backlight(!dark || alarm.active() || messageFixed || infoVisible || keys.secondsToWifiReset >= 0);
+  display::backlight(!dark || alarm.active() || messageFixed || infoVisible || awake ||
+                     notice::visible() || menu::isOpen() || keys.secondsToWifiReset >= 0);
   delay(20);
 }

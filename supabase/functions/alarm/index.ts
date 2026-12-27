@@ -1,13 +1,60 @@
 // POST /alarm
 //   {"reminder_id": "...", "occurrence": "2026-12-26T09:00"}  empezó a sonar -> {"id": "..."}
 //   {"ended": "<id>"}                                         dejó de sonar  -> {"ok": true}
-// Ambas se pueden repetir sin efecto.
+//   {"create": {"id", "date", "time", "repeat"}}              alarma puesta en el reloj -> {"ok": true}
+//   {"update": {"id", "paused", "date"?}}                    prendida o apagada en el reloj -> {"ok": true}
+//   {"delete": "<id>"}                                        borrada en el reloj -> {"ok": true}
+// Todas se pueden repetir sin efecto.
 import { db, isUuid, json, serveDevice } from "../_shared/device.ts";
 
 const OCCURRENCE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+// Queda a nombre de la dueña, y por eso privada: emisor no la ve en la web.
+async function createAlarm(deviceId: string, alarm: Record<string, unknown>): Promise<Response> {
+  const { id, date, time, repeat } = alarm;
+  if (!isUuid(id) || typeof date !== "string" || !DATE.test(date) || typeof time !== "string" || !TIME.test(time) ||
+    (repeat !== "una_vez" && repeat !== "diaria")) {
+    return json({ error: "Alarma inválida" }, 400);
+  }
+  const owner = await db.from("profiles").select("id").eq("role", "duena").single();
+  if (owner.error) throw owner.error;
+  const { error } = await db.from("reminders").upsert(
+    { id, device_id: deviceId, created_by: owner.data.id, local_date: date, local_time: time, repeat },
+    { onConflict: "id", ignoreDuplicates: true },
+  );
+  if (error?.code === "23514") return json({ error: error.message }, 409); // máximo de activos
+  if (error) throw error;
+  return json({ ok: true });
+}
+
+// date: al prender una de una sola vez que ya pasó, el reloj la mueve a su próximo horario.
+async function updateAlarm(deviceId: string, alarm: Record<string, unknown>): Promise<Response> {
+  const { id, paused, date } = alarm;
+  if (!isUuid(id) || typeof paused !== "boolean" ||
+    (date !== undefined && (typeof date !== "string" || !DATE.test(date)))) {
+    return json({ error: "Alarma inválida" }, 400);
+  }
+  const { data, error } = await db.from("reminders").update({ paused, ...(date ? { local_date: date } : {}) })
+    .eq("id", id).eq("device_id", deviceId).select("id");
+  if (error?.code === "23514") return json({ error: error.message }, 409);
+  if (error) throw error;
+  return data.length ? json({ ok: true }) : json({ error: "Alarma no encontrada" }, 404);
+}
 
 serveDevice("POST", async (req, deviceId) => {
   const body = await req.json().catch(() => null);
+
+  if (body?.create && typeof body.create === "object") return await createAlarm(deviceId, body.create);
+
+  if (body?.update && typeof body.update === "object") return await updateAlarm(deviceId, body.update);
+
+  if (isUuid(body?.delete)) {
+    const { error } = await db.from("reminders").delete().eq("id", body.delete).eq("device_id", deviceId);
+    if (error) throw error;
+    return json({ ok: true });
+  }
 
   if (isUuid(body?.ended)) {
     const { error } = await db.from("alarm_events").update({ ended_at: new Date().toISOString() })

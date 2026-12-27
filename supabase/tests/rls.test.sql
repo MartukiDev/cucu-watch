@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(51);
+select plan(53);
 
 create function pg_temp.login(uid text) returns void language plpgsql as $$
 begin
@@ -59,6 +59,7 @@ select throws_ok($$insert into public.messages (device_id, text) values ('cucu-0
   '23514', null, 'un mensaje vacío se rechaza');
 select throws_ok($$insert into public.messages (device_id, text) values ('cucu-001', repeat('a', 281))$$,
   '23514', null, 'un mensaje de más de 280 caracteres se rechaza');
+select throws_ok($$update public.messages set read_at = now()$$, '42501', null, 'emisor: no marca mensajes como leídos');
 select is((select count(*) from public.messages), 1::bigint, 'emisor: ve el historial');
 select results_eq('select text_visible, text from public.current_alarm()',
   $$values (false, null::text)$$, 'emisor: ve que suena una alarma privada, sin el texto');
@@ -85,6 +86,7 @@ select lives_ok($$update public.reminders set shared = false where id = 'a000000
   'dueña: deja de compartirlo');
 select throws_ok($$insert into public.messages (device_id, text) values ('cucu-001', 'x')$$,
   '42501', null, 'dueña: no envía mensajes');
+select throws_ok($$update public.messages set read_at = now()$$, '42501', null, 'dueña: solo marca como leído desde el reloj');
 select is((select count(*) from public.messages), 1::bigint, 'dueña: ve el historial');
 select is(pg_temp.affected($$update public.device_settings set display_on = false$$), 1::bigint,
   'dueña: cambia la configuración');

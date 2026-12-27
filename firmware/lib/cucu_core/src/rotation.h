@@ -28,10 +28,20 @@ class Rotation {
     return current_;
   }
 
+  // Con el encoder: a la pantalla siguiente o anterior que esté disponible.
+  void step(int clicks, uint32_t nowMs, bool weather, uint32_t messageMs) {
+    const bool available[] = {true, weather, messageMs > 0};
+    const int direction = clicks > 0 ? 1 : 2;  // 2: una atrás, de tres
+    int next = static_cast<int>(current_);
+    do next = (next + direction) % 3; while (!available[next]);
+    go(static_cast<Screen>(next), nowMs);
+  }
+
   void restart(uint32_t nowMs) {
     started_ = true;
     go(Screen::Clock, nowMs);
   }
+  Screen current() const { return current_; }
   uint32_t elapsed(uint32_t nowMs) const { return nowMs - since_; }
 
  private:
