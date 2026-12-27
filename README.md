@@ -97,6 +97,8 @@ Sin tocarlo, el reloj repite: hora y fecha, clima, último mensaje y cuentas reg
 | 3 clics | Apaga o enciende la pantalla | |
 | Mantener presionado | Quita o devuelve el sonido de los mensajes | Vuelve atrás sin guardar |
 
+El día de una cuenta regresiva suena una melodía a la hora elegida en la web; cualquier toque la quita.
+
 Con una alarma sonando, un clic la apaga y otro quita el texto; girar la pospone 5 minutos. Con la pantalla apagada, un toque la enciende 15 segundos.
 
 - **Reloj:** crea una alarma (una vez o todos los días) y lista las que hay, con sus recordatorios. Un clic en una

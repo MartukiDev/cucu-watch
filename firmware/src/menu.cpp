@@ -315,8 +315,9 @@ void press() {
         message.unread = false;
         return notice::show("Leído ♥");
       }
-      if (!openReply(selected, true)) back();
-      return;
+      if (openReply(selected, true)) return;
+      if (!message.reply.empty()) return notice::show("Ya respondiste", message.reply);
+      return message.canReply ? notice::show("Sin respuestas", "Agrégalas en la web") : notice::show("Mensaje antiguo", "No se puede responder");
     case Page::Reply: return pressReply();
     case Page::Config: return pressConfig();
     case Page::Info: return back();
@@ -350,7 +351,7 @@ cucu::Frame screen(const net::Status& status) {
     case Page::Info: return infoScreen(status);
     case Page::Messages: {
       if (selected < messages::shownCount())
-        return cucu::messageScreen(text, millis() - textSince, message.unread, message.replied);
+        return cucu::messageScreen(text, millis() - textSince, message.unread, !message.reply.empty());
       cucu::Frame frame;
       frame.center(1, "No hay más mensajes");
       frame.center(2, "Presiona: volver");

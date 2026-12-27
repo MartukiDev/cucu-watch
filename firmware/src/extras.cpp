@@ -25,10 +25,11 @@ void save(const char* key, const std::string& text) {
 void begin() {
   mutex = xSemaphoreCreateMutex();
   prefs.begin("extras", false);
+  if (prefs.isKey("cuentas")) prefs.remove("cuentas");  // formato anterior, sin hora
   const std::string text = load("respuestas");
   for (size_t start = 0, end; (end = text.find('\n', start)) != std::string::npos; start = end + 1)
     currentReplies.push_back(text.substr(start, end - start));
-  currentCountdowns = cucu::parseCountdowns(load("cuentas"));
+  currentCountdowns = cucu::parseCountdowns(load("cuentas2"));
 }
 
 std::vector<std::string> replies() {
@@ -49,10 +50,25 @@ std::vector<cucu::Countdown> countdowns(const cucu::Date& today) {
   return cucu::upcoming(currentCountdowns, today);
 }
 
+bool takeAlert(const cucu::Date& today, int minute, cucu::Countdown& due) {
+  Lock lock;
+  for (const cucu::Countdown& c : currentCountdowns) {
+    if (!cucu::shouldAlert(c, today, minute)) continue;
+    const std::string mark = cucu::serialize({c});
+    std::string done = load("avisadas");
+    if (done.find(mark) != std::string::npos) continue;
+    if (done.compare(0, 10, mark, 0, 10) != 0) done.clear();  // de otro día
+    save("avisadas", done + mark);
+    due = c;
+    return true;
+  }
+  return false;
+}
+
 void setCountdowns(const std::vector<cucu::Countdown>& next) {
   Lock lock;
   currentCountdowns = next;
-  save("cuentas", cucu::serialize(next));
+  save("cuentas2", cucu::serialize(next));
 }
 
 }  // namespace extras

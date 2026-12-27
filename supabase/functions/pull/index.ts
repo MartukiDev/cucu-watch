@@ -1,4 +1,4 @@
-// GET /pull?wait=50&messages=1&v=12
+// GET /pull?wait=20&messages=1&v=12
 // Long-poll del dispositivo. Responde apenas hay algo nuevo, o {} al vencer la espera:
 //   message: siguiente mensaje pendiente (se repite hasta el ACK)
 //   sync:    recordatorios activos, si la versión del dispositivo (v) no es la actual

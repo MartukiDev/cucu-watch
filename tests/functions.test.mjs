@@ -97,7 +97,10 @@ test("las respuestas y las cuentas regresivas llegan al reloj", async () => {
     .insert({ device_id: "cucu-001", name: "Viaje ♥", target_date: "2099-03-01" }).select("id").single();
   assert.ifError(error);
   const { sync } = (await pull(`wait=0&v=${before.version}`)).body;
-  assert.deepEqual(sync.countdowns.at(-1), { name: "Viaje ♥", date: "2099-03-01" });
+  assert.deepEqual(sync.countdowns.at(-1), { name: "Viaje ♥", date: "2099-03-01", time: "09:00" });
+  assert.ifError((await emisor.from("countdowns").update({ alert_time: null }).eq("id", data.id)).error);
+  const quiet = (await pull(`wait=0&v=${sync.version}`)).body.sync.countdowns.at(-1);
+  assert.deepEqual(quiet, { name: "Viaje ♥", date: "2099-03-01" }, "sin hora no suena");
   assert.ifError((await emisor.from("countdowns").delete().eq("id", data.id)).error);
 });
 

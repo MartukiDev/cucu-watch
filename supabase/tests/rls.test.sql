@@ -123,7 +123,7 @@ select throws_ok($$insert into public.countdowns (device_id, name, target_date)
   values ('cucu-001', 'tres', '2099-01-01'), ('cucu-001', 'cuatro', '2099-01-01')$$, '23514', null,
   'no hay más de 3 cuentas vigentes');
 select throws_ok($$insert into public.countdowns (device_id, name, target_date)
-  values ('cucu-001', '123456789012345678901', '2099-01-01')$$, '23514', null, 'un nombre de más de 20 letras se rechaza');
+  values ('cucu-001', repeat('a', 41), '2099-01-01')$$, '23514', null, 'un nombre de más de 40 letras se rechaza');
 select lives_ok($$update public.device_settings set replies = '{}'$$, 'dueña: puede dejar la lista de respuestas vacía');
 select throws_ok($$update public.messages set reply = 'x'$$, '42501', null, 'dueña: solo responde desde el reloj');
 
@@ -159,7 +159,7 @@ select ok((select j #> '{sync,reminders}' @> '[{"text":"semanal","time":"07:05",
 select ok((select j #> '{sync,settings}' @> '{"night_start":"23:00","night_end":"08:00","display_on":true}' from poll),
   'sincroniza la configuración');
 select is((select j #> '{sync,countdowns}' from poll),
-  '[{"name":"Viaje al sur","date":"2099-01-10"},{"name":"Navidad","date":"2099-12-25"}]'::jsonb,
+  '[{"name":"Viaje al sur","date":"2099-01-10","time":"09:00"},{"name":"Navidad","date":"2099-12-25","time":"09:00"}]'::jsonb,
   'sincroniza las cuentas vigentes, de la más próxima a la más lejana');
 select is((select j #> '{sync,settings,replies}' from poll), '[]'::jsonb, 'sincroniza las respuestas');
 select ok((select j::text !~ 'vencido|pausado' from poll), 'no sincroniza vencidos ni pausados');

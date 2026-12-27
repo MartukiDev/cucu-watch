@@ -1,7 +1,10 @@
-import { LCD_COLS, toLcd } from "./lcd.ts";
+import { LCD_COLS, paginate } from "./lcd.ts";
 
 /** Mismas reglas que firmware/lib/cucu_core/src/countdown.cpp (shared/countdown-cases.json). */
-export type Countdown = { id: string; name: string; target_date: string };
+export type Countdown = { id: string; name: string; target_date: string; alert_time: string | null };
+export const COUNTDOWN_COLUMNS = "id, name, target_date, alert_time";
+export const NAME_MAX = 40;
+export const NAME_ROWS = 2;
 
 export const COUNTDOWN_MAX = 3;
 
@@ -15,11 +18,14 @@ export function describeDays(days: number): string {
   return days === 0 ? "¡Es hoy! ♥" : days === 1 ? "Falta 1 día" : `Faltan ${days} días`;
 }
 
+/** Filas que ocupa el nombre; el reloj muestra hasta NAME_ROWS. */
+export const nameLines = (name: string) => paginate(name).flat();
+
 /** Las 4 filas del LCD. */
 export function countdownRows(name: string, date: string, today: string): string[] {
-  const center = (text: string) =>
-    (" ".repeat(Math.floor((LCD_COLS - Math.min(text.length, LCD_COLS)) / 2)) + text).slice(0, LCD_COLS).padEnd(LCD_COLS);
+  const center = (text: string) => (" ".repeat(Math.floor((LCD_COLS - text.length) / 2)) + text).padEnd(LCD_COLS);
+  const lines = nameLines(name);
   const days = date ? daysUntil(date, today) : -1;
-  return [center(toLcd(name).trim()), center(""), center(days >= 0 ? describeDays(days) : ""),
+  return [center(lines[0] ?? ""), center(lines[1] ?? ""), center(days >= 0 ? describeDays(days) : ""),
     center(days >= 0 ? dayAndMonth.format(utc(date)) : "")];
 }

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { deleteCountdown } from "@/components/countdowns/actions";
 import { CountdownForm } from "@/components/countdowns/countdown-form";
 import { DeleteButton } from "@/components/delete-button";
-import type { Countdown } from "@/lib/countdown";
+import { COUNTDOWN_COLUMNS, type Countdown } from "@/lib/countdown";
 import { nowInChile } from "@/lib/reminders";
 import { createClient } from "@/lib/supabase/server";
 
@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Editar cuenta regresiva" };
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const supabase = await createClient();
-  const { data } = await supabase.from("countdowns").select("id, name, target_date").eq("id", (await params).id)
+  const { data } = await supabase.from("countdowns").select(COUNTDOWN_COLUMNS).eq("id", (await params).id)
     .maybeSingle<Countdown>();
   if (!data) notFound();
   return (

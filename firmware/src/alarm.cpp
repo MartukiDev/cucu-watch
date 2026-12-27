@@ -11,7 +11,7 @@ namespace alarm_clock {
 namespace {
 
 constexpr uint32_t UPDATE_MS = 200;
-constexpr uint8_t DATA_VERSION = 2;  // subir cuando el reloj empiece a usar algo nuevo de `sync`
+constexpr uint8_t DATA_VERSION = 3;  // subir cuando el reloj empiece a usar algo nuevo de `sync`
 
 Preferences prefs;
 SemaphoreHandle_t mutex;

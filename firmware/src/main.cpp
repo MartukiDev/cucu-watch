@@ -33,6 +33,9 @@ bool lastUnread = false;
 bool lastReplied = false;
 std::vector<cucu::Countdown> countdowns;  // vigentes hoy
 cucu::Date today;
+cucu::Countdown celebrated;  // llegó el día
+bool celebrating = false;
+uint32_t celebrationSince = 0;
 bool messageFixed = false;  // recién llegado: no rota
 uint32_t messageSince = 0;
 bool infoVisible = false;
@@ -49,7 +52,7 @@ void loadLastMessage() {
   const messages::Shown last = messages::shown(0);
   lastMessage = cucu::paginate(last.text);
   lastUnread = last.unread;
-  lastReplied = last.replied;
+  lastReplied = !last.reply.empty();
 }
 
 void backToClock() {
@@ -106,6 +109,11 @@ void handleKnob(const input::State& keys, bool lit, bool timeSynced, bool weathe
       }
       return;
     }
+    if (celebrating) {
+      celebrating = false;
+      sound::play(sound::Melody::None);
+      return backToClock();
+    }
     if (menu::isOpen()) {
       if (keys.knobPress && notice::visible()) return notice::hide();
       notice::hide();
@@ -156,13 +164,24 @@ cucu::Frame infoScreen(const net::Status& status) {
 }
 
 // En la noche los mensajes no suenan, y si la pantalla está apagada esperan a la mañana.
-void updateMessages(bool alarmActive, bool night, bool dark) {
+// minute: -1 si todavía no hay hora.
+void updateMessages(bool alarmActive, bool night, bool dark, int minute) {
   const uint32_t now = millis();
+  if (celebrating && (alarmActive || now - celebrationSince >= MESSAGE_FIXED_MS)) celebrating = false;
   if (alarmActive) {  // la alarma tiene prioridad: el mensaje espera su minuto completo
     messageSince = now;
     return;
   }
-  if ((menu::isOpen() && !menu::watchingPomodoro()) || clicks.pending() || notice::visible() || (messageFixed && now - messageSince < MESSAGE_FIXED_MS)) return;
+  if ((menu::isOpen() && !menu::watchingPomodoro()) || clicks.pending() || notice::visible() || celebrating ||
+      (messageFixed && now - messageSince < MESSAGE_FIXED_MS)) return;
+  // Suena también de noche o en silencio: alguien eligió esa hora.
+  if (extras::takeAlert(today, minute, celebrated)) {
+    menu::close();
+    backToClock();
+    celebrating = true;
+    celebrationSince = now;
+    return sound::play(sound::Melody::Celebration);
+  }
   std::string text;
   bool quiet = false;
   if (!(night && dark) && messages::takeNext(text, quiet)) {
@@ -183,6 +202,7 @@ cucu::Frame compose(const net::Status& status, const tm& local, const input::Sta
     return cucu::alarmScreen(cucu::paginate(alarm.text), alarm.hour, alarm.minute, alarm.elapsedMs);
   if (infoVisible) return infoScreen(status);
   if (notice::visible()) return notice::frame();
+  if (celebrating) return cucu::countdownScreen(celebrated, celebrated.date);
   if (menu::isOpen()) return menu::screen(status);
   if (messageFixed) return cucu::messageScreen(lastMessage, millis() - messageSince, lastUnread, lastReplied);
   if (!status.timeSynced) {  // nunca se muestra una hora sin confirmar por NTP
@@ -240,14 +260,14 @@ void loop() {
   const int minute = local.tm_hour * 60 + local.tm_min;
   const bool night = status.timeSynced && cucu::isNight(config, minute);
   const bool dark = status.timeSynced && cucu::isDark(config, utc, minute);
-  const bool lit = !dark || alarm_clock::snapshot().active() || messageFixed || infoVisible || menu::isOpen();
+  const bool lit = !dark || alarm_clock::snapshot().active() || messageFixed || celebrating || infoVisible || menu::isOpen();
   handleKnob(keys, lit, status.timeSynced, cucu::isFresh(cloud::weather(), millis()));
   const alarm_clock::Snapshot alarm = alarm_clock::snapshot();
   menu::updatePomodoro(alarm.active());
-  updateMessages(alarm.active(), night, dark);
+  updateMessages(alarm.active(), night, dark, status.timeSynced ? minute : -1);
 
   display::show(compose(status, local, keys, alarm));
-  display::backlight(!dark || alarm.active() || messageFixed || infoVisible || awake ||
+  display::backlight(!dark || alarm.active() || messageFixed || celebrating || infoVisible || awake ||
                      notice::visible() || menu::isOpen() || keys.secondsToWifiReset >= 0);
   delay(20);
 }

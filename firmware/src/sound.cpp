@@ -26,6 +26,13 @@ constexpr Note ALARM[] = {{1047, 120}, {0, 30}, {1319, 120}, {0, 30}, {1568, 120
 constexpr Note POMODORO[] = {{1319, 100}, {0, 60}, {1319, 100}, {0, 60}, {1760, 350}, {0, 250},
                              {1319, 100}, {0, 60}, {1319, 100}, {0, 60}, {1760, 350}};
 
+// Fanfarria corta que sube y termina en un acorde largo, dos veces: llegó el día.
+constexpr Note CELEBRATION[] = {
+    {784, 130}, {0, 30}, {784, 130}, {0, 30}, {1047, 260}, {0, 40}, {1319, 260}, {0, 40}, {1568, 420}, {0, 80},
+    {1319, 150}, {0, 30}, {1568, 150}, {0, 30}, {2093, 650}, {0, 350},
+    {784, 130}, {0, 30}, {784, 130}, {0, 30}, {1047, 260}, {0, 40}, {1319, 260}, {0, 40}, {1568, 420}, {0, 80},
+    {1760, 150}, {0, 30}, {1976, 150}, {0, 30}, {2093, 900}};
+
 QueueHandle_t requests;
 
 // Espera la duración de la nota; true si llegó otra orden.
@@ -50,6 +57,7 @@ void run(void*) {
     xQueueReceive(requests, &melody, portMAX_DELAY);
     if (melody == Melody::Message) playNotes(MESSAGE);
     if (melody == Melody::Pomodoro) playNotes(POMODORO);
+    if (melody == Melody::Celebration) playNotes(CELEBRATION);
     if (melody == Melody::Alarm) while (playNotes(ALARM)) {}
     ledcWriteTone(CHANNEL, 0);
   }

@@ -18,7 +18,7 @@ struct Shown {
   std::string text;  // vacío si no existe
   bool unread = false;
   bool canReply = false;  // false también en los que llegaron con un firmware sin menú
-  bool replied = false;
+  std::string reply;  // UTF-8; vacía si no se ha respondido
 };
 int shownCount();
 Shown shown(int back);

@@ -661,12 +661,22 @@ void test_shared_countdown_cases() {
 }
 
 void test_countdown_storage() {
-  const std::vector<Countdown> saved = {{toLcd("Año nuevo ♥"), {2026, 12, 31}}, {"Viaje", {2027, 1, 10}}};
+  const std::vector<Countdown> saved = {{toLcd("Año nuevo ♥"), {2026, 12, 31}, 540}, {"2 viajes", {2027, 1, 10}}};
   const std::vector<Countdown> read = parseCountdowns(serialize(saved));
   TEST_ASSERT_EQUAL(2, read.size());
   EQ(saved[0].name.c_str(), read[0].name);
+  EQ("2 viajes", read[1].name);
+  TEST_ASSERT_EQUAL(540, read[0].alertMinute);
+  TEST_ASSERT_EQUAL(-1, read[1].alertMinute);
   TEST_ASSERT_EQUAL(14, daysBetween({2026, 12, 27}, read[1].date));
-  TEST_ASSERT_EQUAL(0, parseCountdowns("basura\n2026-12-31\n").size());
+  TEST_ASSERT_EQUAL(0, parseCountdowns("basura\n2026-12-31\n2026-12-31Viaje\n").size());
+  const Date day = {2026, 12, 31};
+  TEST_ASSERT_FALSE(shouldAlert(read[0], day, 539));
+  TEST_ASSERT_TRUE(shouldAlert(read[0], day, 540));
+  TEST_ASSERT_TRUE(shouldAlert(read[0], day, 544));
+  TEST_ASSERT_FALSE(shouldAlert(read[0], day, 545));
+  TEST_ASSERT_FALSE(shouldAlert(read[0], {2026, 12, 30}, 540));
+  TEST_ASSERT_FALSE(shouldAlert(read[1], {2027, 1, 10}, 540));
   EQ("Respondido \x07        ", messageScreen(paginate("hola"), 0, false, true).row(0));
 }
 

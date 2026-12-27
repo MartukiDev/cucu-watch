@@ -42,7 +42,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <AutoRefresh seconds={messages.some((m) => m.status === "pendiente") ? 5 : 30} />
+      <AutoRefresh seconds={messages.some((m) => m.status === "pendiente") ? 5 : 10} />
       <h1 className="text-2xl font-semibold">Mensajes</h1>
       {profile?.role === "emisor" && <Composer />}
       <section aria-labelledby="historial" className="grid gap-4">
@@ -60,8 +60,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
               {message.reply && (
                 <p className="flex items-center gap-1.5 font-medium">
                   <Reply aria-hidden className="size-4 shrink-0" />
-                  <span className="sr-only">Respuesta:</span>
-                  <span className="min-w-0 break-words">{message.reply}</span>
+                  <span className="min-w-0 break-words">Respondió: {message.reply}</span>
                 </p>
               )}
               <MessageState message={message} />

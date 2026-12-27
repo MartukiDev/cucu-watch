@@ -1,14 +1,17 @@
 #include "countdown.h"
 
 #include <algorithm>
+#include <cstdio>
 
 #include "knob.h"
+#include "pages.h"
 #include "screens.h"
 
 namespace cucu {
 
 namespace {
-constexpr size_t DATE_SIZE = 10;
+constexpr int ALERT_WINDOW_MIN = 5;
+constexpr int NAME_ROWS = 2;
 
 // Días desde una época fija, en el calendario gregoriano. Sin zona horaria ni cambios de hora.
 int dayNumber(const Date& d) {
@@ -27,10 +30,17 @@ std::vector<Countdown> upcoming(const std::vector<Countdown>& all, const Date& t
   return next;
 }
 
+bool shouldAlert(const Countdown& c, const Date& today, int minute) {
+  return c.alertMinute >= 0 && daysBetween(today, c.date) == 0 && minute >= c.alertMinute &&
+         minute < c.alertMinute + ALERT_WINDOW_MIN;
+}
+
 Frame countdownScreen(const Countdown& countdown, const Date& today) {
   const int days = daysBetween(today, countdown.date);
   Frame frame;
-  frame.putEncoded(0, (LCD_COLS - std::min<int>(countdown.name.size(), LCD_COLS)) / 2, countdown.name);
+  const Pages pages = paginate(countdown.name);
+  for (int i = 0; !pages.empty() && i < std::min<int>(pages[0].size(), NAME_ROWS); ++i)
+    frame.putEncoded(i, (LCD_COLS - pages[0][i].size()) / 2, pages[0][i]);
   frame.center(2, days == 0   ? "¡Es hoy! ♥"
                   : days == 1 ? "Falta 1 día"
                               : "Faltan " + std::to_string(days) + " días");
@@ -40,7 +50,7 @@ Frame countdownScreen(const Countdown& countdown, const Date& today) {
 
 std::string serialize(const std::vector<Countdown>& countdowns) {
   std::string text;
-  for (const Countdown& c : countdowns) text += formatDate(c.date) + c.name + "\n";
+  for (const Countdown& c : countdowns) text += formatDate(c.date) + " " + std::to_string(c.alertMinute) + " " + c.name + "\n";
   return text;
 }
 
@@ -49,8 +59,9 @@ std::vector<Countdown> parseCountdowns(const std::string& text) {
   for (size_t start = 0, end; (end = text.find('\n', start)) != std::string::npos; start = end + 1) {
     const std::string line = text.substr(start, end - start);
     Countdown c;
-    if (line.size() <= DATE_SIZE || !parseDate(line.substr(0, DATE_SIZE).c_str(), c.date)) continue;
-    c.name = line.substr(DATE_SIZE);
+    int nameAt = 0;
+    if (!parseDate(line.c_str(), c.date) || sscanf(line.c_str(), "%*s %d %n", &c.alertMinute, &nameAt) != 1 || !nameAt) continue;
+    c.name = line.substr(nameAt);
     countdowns.push_back(c);
   }
   return countdowns;

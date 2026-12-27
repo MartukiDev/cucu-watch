@@ -103,7 +103,8 @@ void updateWeather() {
 
 // ---------- Supabase ----------
 
-constexpr int MAX_WAIT_S = 50;
+constexpr int MAX_WAIT_S = 20;  // lo hecho en el reloj se sube entre una espera y la siguiente
+constexpr int LOOKAHEAD_S = 60;
 constexpr int RINGING_WAIT_S = 3;    // para avisar pronto cuando deja de sonar
 constexpr int ALARM_MARGIN_S = 3;    // la espera termina antes de la próxima alarma
 constexpr int WEATHER_MARGIN_S = 30;  // pedir el clima ocupa la tarea varios segundos
@@ -264,6 +265,8 @@ void receiveExtras(JsonObjectConst sync) {
     for (JsonObjectConst item : sync["countdowns"].as<JsonArrayConst>()) {
       cucu::Countdown c;
       c.name = cucu::toLcd(item["name"] | "");
+      int hour, minute;
+      if (parseTime(item["time"] | "", hour, minute)) c.alertMinute = hour * 60 + minute;
       if (cucu::parseDate(item["date"] | "", c.date)) countdowns.push_back(c);
     }
     extras::setCountdowns(countdowns);
@@ -320,7 +323,7 @@ void run(void*) {
       continue;
     }
     const alarm_clock::Snapshot alarm = alarm_clock::snapshot();
-    const int next = alarm_clock::secondsToNext(MAX_WAIT_S + ALARM_MARGIN_S);
+    const int next = alarm_clock::secondsToNext(LOOKAHEAD_S);
     if (!alarm.ringing() && next > WEATHER_MARGIN_S) updateWeather();
     if (!configured()) {
       vTaskDelay(pdMS_TO_TICKS(1000));
@@ -332,7 +335,7 @@ void run(void*) {
       vTaskDelay(pdMS_TO_TICKS(100));
       continue;
     }
-    ok = ok && poll(supabase, alarm.ringing() ? RINGING_WAIT_S : next - ALARM_MARGIN_S);
+    ok = ok && poll(supabase, alarm.ringing() ? RINGING_WAIT_S : std::min(next - ALARM_MARGIN_S, MAX_WAIT_S));
     if (ok) {
       retry = POLL_RETRY_MIN_MS;
       vTaskDelay(pdMS_TO_TICKS(alarm.ringing() ? 50 : POLL_GAP_MS));

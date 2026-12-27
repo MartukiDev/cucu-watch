@@ -9,7 +9,7 @@ import { getProfile } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
 import { logout } from "../login/actions";
 
-// El reloj se reporta cada 50 segundos.
+// El reloj se reporta cada 20 segundos.
 const ONLINE_MS = 2 * 60 * 1000;
 
 async function getDevice() {

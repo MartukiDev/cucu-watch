@@ -7,6 +7,7 @@
     { "name": "ya pasó", "title": "Aniversario", "today": "2027-01-01", "date": "2026-12-31" },
     { "name": "cruza febrero bisiesto", "title": "Marzo", "today": "2028-02-28", "date": "2028-03-01", "rows": ["Marzo", "", "Faltan 2 días", "1 de marzo"] },
     { "name": "cruza el cambio de hora", "title": "20 letras justas ok!", "today": "2027-04-01", "date": "2027-04-06", "rows": ["20 letras justas ok!", "", "Faltan 5 días", "6 de abril"] },
+    { "name": "nombre en dos filas", "title": "Voluntariado ya falta poco", "today": "2026-12-27", "date": "2027-01-10", "rows": ["Voluntariado ya", "falta poco", "Faltan 14 días", "10 de enero"] },
     { "name": "años", "title": "Lejos", "today": "2026-12-27", "date": "2030-12-27", "rows": ["Lejos", "", "Faltan 1461 días", "27 de diciembre"] }
   ]
 }

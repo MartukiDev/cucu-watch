@@ -102,8 +102,8 @@ Shown shown(int back) {
   Lock lock;
   if (back < 0 || back >= countShown()) return {};
   const uint32_t position = state.head - 1 - back;
-  const bool replied = !readReply(position).empty();
-  return {read(position), (state.unread & bitOf(position)) != 0, state.ids[position % SLOTS][0] != '\0' && !replied, replied};
+  const std::string reply = readReply(position);
+  return {read(position), (state.unread & bitOf(position)) != 0, state.ids[position % SLOTS][0] != '\0' && reply.empty(), reply};
 }
 
 void markRead(int back) {

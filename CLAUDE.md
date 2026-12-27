@@ -60,6 +60,7 @@ Ideas conversadas, no implementadas:
 - Las respuestas son `device_settings.replies`; `messages.reply` guarda el texto elegido, no una referencia. En el reloj se
   guardan en UTF-8 (`extras.cpp`, `messages.cpp`), porque vuelven al servidor; el resto de los textos, en códigos del LCD.
 - Las cuentas regresivas son de los dos: cualquiera las edita o borra. Máximo 3 vigentes, y pasada la fecha se ocultan solas.
+  Ese día suenan una vez a `alert_time` (null: no suenan), aunque sea de noche o el reloj esté en silencio.
 - Si el firmware empieza a usar un campo nuevo de `sync`, sube `DATA_VERSION` en `alarm.cpp`: si no, no lo pide hasta el
   próximo cambio.
 - El encoder usa GPIO 26 para DT, no 33. Su lógica pura está en `knob.h` y `lists.h`.
@@ -67,7 +68,7 @@ Ideas conversadas, no implementadas:
   el servidor: mantén compatibles las respuestas de `pull`.
 - La tarea `nube` corre en el **núcleo 1**: el TLS ocupa la CPU 7 a 9 s y en el núcleo 0 dispara el watchdog.
 - El firmware guarda structs en NVS (`settings.cpp`, `messages.cpp`): si cambias uno, cambia la clave o migra el tamaño.
-- Uso estimado: unas 53 mil invocaciones al mes por reloj, de 500 mil del plan gratuito.
+- Uso estimado: unas 130 mil invocaciones al mes por reloj (espera de 20 s), de 500 mil del plan gratuito.
 
 ## Comandos
 

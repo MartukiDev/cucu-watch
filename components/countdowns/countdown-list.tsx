@@ -1,12 +1,12 @@
 import Link from "next/link";
-import { COUNTDOWN_MAX, daysUntil, describeDays, type Countdown } from "@/lib/countdown";
+import { COUNTDOWN_COLUMNS, COUNTDOWN_MAX, daysUntil, describeDays, type Countdown } from "@/lib/countdown";
 import { nowInChile } from "@/lib/reminders";
 import { createClient } from "@/lib/supabase/server";
 
 export async function CountdownList() {
   const today = nowInChile().slice(0, 10);
   const supabase = await createClient();
-  const { data, error } = await supabase.from("countdowns").select("id, name, target_date")
+  const { data, error } = await supabase.from("countdowns").select(COUNTDOWN_COLUMNS)
     .gte("target_date", today).order("target_date").order("created_at").returns<Countdown[]>();
   if (error) throw new Error("No se pudieron cargar las cuentas regresivas", { cause: error });
   return (
